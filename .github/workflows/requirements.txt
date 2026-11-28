@@ -1,7 +1,0 @@
-# Version ranges, not exact pins (they were not tested against each version).
-# After a run you are happy with, run `pip freeze` and pin the exact versions here for a stable daily job.
-yfinance>=0.2.54,<2
-pandas>=2.0,<4
-numpy>=1.26,<3
-requests>=2.31,<3
-markdown>=3.5,<4
