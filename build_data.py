@@ -1,0 +1,947 @@
+#!/usr/bin/env python3
+"""
+Nifty trend dashboard - data builder (daily candles, Nifty 50 first).
+
+Fetches daily OHLCV, computes indicators and a grouped trend score for each
+stock plus the index, and writes data.json / data.js for index.html.
+
+    pip install yfinance pandas numpy
+    python build_data.py
+
+The data source is isolated in fetch_prices(), so it can later be swapped for
+Dhan's historical-data API without touching any indicator logic.
+"""
+import json
+import datetime as dt
+
+import numpy as np
+import pandas as pd
+
+# ---------------------------------------------------------------- settings
+P = dict(
+    ma_fast=20, ma_mid=50, ma_slow=200,
+    st_len=10, st_mult=3.0,
+    adx_len=14, adx_min=25,
+    rsi_len=14, mfi_len=14,
+    vol_len=20,
+    # exhaustion checks (has the up-move already run its course?)
+    # Up-move tired:   Fisher turned down after peaking >= fisher_hi; RSI peaked >= rsi_hot, now rsi_move lower.
+    # Down-move tired: Fisher turned up after a low <= -fisher_hi;   RSI fell to <= rsi_cold, now rsi_move higher.
+    fisher_len=9, fisher_hi=2.0,
+    rsi_hot=75, rsi_cold=25, rsi_move=6, rsi_look=10,    # peaks / lows are taken over the last rsi_look sessions
+    adx_mature=40,                    # ADX at or above this and no longer rising
+)
+W_TREND, W_MOM, W_VOL = 0.5, 0.3, 0.2      # composite weights
+BULL_AT, BEAR_AT = 0.35, -0.35             # label thresholds
+
+INDEX_TICKER = "^NSEI"
+INDEX_VOLUME_PROXY = "NIFTYBEES.NS"        # index volume on Yahoo is unreliable
+VIX_TICKER = "^INDIAVIX"
+
+# Verify against NSE's current constituents before relying on this list;
+# the index is reconstituted twice a year.
+NIFTY50 = [
+    "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK",
+    "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV", "BEL", "BHARTIARTL",
+    "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL",
+    "GRASIM", "HCLTECH", "HDFCBANK", "HDFCLIFE", "HINDALCO",
+    "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC",
+    "JIOFIN", "JSWSTEEL", "KOTAKBANK", "LT", "M&M",
+    "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC", "ONGC",
+    "POWERGRID", "RELIANCE", "SBILIFE", "SBIN", "SHRIRAMFIN",
+    "SUNPHARMA", "TCS", "TATACONSUM", "TMPV", "TATASTEEL",
+    "TECHM", "TITAN", "TRENT", "ULTRACEMCO", "WIPRO",
+]
+
+# Nifty Next 50 as published for 30 Mar 2026. Fallback only: the script first tries NSE's live list.
+NEXT50 = [
+    "ABB", "ADANIENSOL", "ADANIGREEN", "ADANIPOWER", "AMBUJACEM",
+    "BAJAJHLDNG", "BANKBARODA", "BOSCHLTD", "BPCL", "BRITANNIA",
+    "CANBK", "CGPOWER", "CHOLAFIN", "CUMMINSIND", "DIVISLAB",
+    "DLF", "DMART", "ENRIN", "GAIL", "GODREJCP",
+    "HAL", "HDFCAMC", "HINDZINC", "HYUNDAI", "INDHOTEL",
+    "IOC", "IRFC", "JINDALSTEL", "LODHA", "LTIM",
+    "MAZDOCK", "MOTHERSON", "MUTHOOTFIN", "PFC", "PIDILITIND",
+    "PNB", "RECLTD", "SHREECEM", "SIEMENS", "SOLARINDS",
+    "TATACAP", "TATAPOWER", "TMCV", "TORNTPHARM", "TVSMOTOR",
+    "UNIONBANK", "UNITDSPR", "VBL", "VEDL", "ZYDUSLIFE",
+]
+
+MIN_BARS = 80          # fewer daily candles than this: the stock is skipped as "too little history"
+# If Yahoo uses a different ticker than NSE's symbol, add it here, e.g. {"VAML": "VAML"}.
+TICKER_OVERRIDES = {}
+yahoo = lambda sym: TICKER_OVERRIDES.get(sym, sym) + ".NS"
+
+LIST_URL = "https://www.niftyindices.com/IndexConstituent/{}.csv"
+UNIVERSES = {
+    "nifty50": dict(name="Nifty 50", index="^NSEI", etf="NIFTYBEES.NS",
+                    csv="ind_nifty50list", fallback=NIFTY50),
+    "next50": dict(name="Nifty Next 50", index="^NSMIDCP", etf="JUNIORBEES.NS",
+                   csv="ind_niftynext50list", fallback=NEXT50),
+}
+
+
+# -------------------------------------------------------------- indicators
+def rma(s, n):
+    """Wilder's smoothing."""
+    return s.ewm(alpha=1.0 / n, adjust=False, min_periods=n).mean()
+
+
+def true_range(h, l, c):
+    pc = c.shift(1)
+    return pd.concat([h - l, (h - pc).abs(), (l - pc).abs()], axis=1).max(axis=1)
+
+
+def rsi(c, n):
+    d = c.diff()
+    up, dn = d.clip(lower=0), -d.clip(upper=0)
+    rs = rma(up, n) / rma(dn, n)
+    return 100 - 100 / (1 + rs)
+
+
+def adx(h, l, c, n):
+    up, dn = h.diff(), -l.diff()
+    pdm = pd.Series(np.where((up > dn) & (up > 0), up, 0.0), index=h.index)
+    mdm = pd.Series(np.where((dn > up) & (dn > 0), dn, 0.0), index=h.index)
+    atr_ = rma(true_range(h, l, c), n)
+    pdi = 100 * rma(pdm, n) / atr_
+    mdi = 100 * rma(mdm, n) / atr_
+    dx = 100 * (pdi - mdi).abs() / (pdi + mdi).replace(0, np.nan)
+    return rma(dx, n), pdi, mdi
+
+
+def supertrend(h, l, c, n, m):
+    """Returns (direction series: +1 up / -1 down / 0 warm-up, line series)."""
+    atr_ = rma(true_range(h, l, c), n)
+    hl2 = ((h + l) / 2).values
+    a = atr_.values
+    ub, lb, cv = hl2 + m * a, hl2 - m * a, c.values
+    N = len(cv)
+    fub, flb = ub.copy(), lb.copy()
+    dirn = np.zeros(N, dtype=int)
+    line = np.full(N, np.nan)
+    valid = np.where(~np.isnan(a))[0]
+    if len(valid) == 0:
+        return pd.Series(dirn, index=c.index), pd.Series(line, index=c.index)
+    s = valid[0]
+    dirn[s], line[s] = 1, flb[s]
+    for i in range(s + 1, N):
+        fub[i] = ub[i] if (ub[i] < fub[i - 1] or cv[i - 1] > fub[i - 1]) else fub[i - 1]
+        flb[i] = lb[i] if (lb[i] > flb[i - 1] or cv[i - 1] < flb[i - 1]) else flb[i - 1]
+        if dirn[i - 1] == 1:
+            dirn[i] = -1 if cv[i] < flb[i] else 1
+        else:
+            dirn[i] = 1 if cv[i] > fub[i] else -1
+        line[i] = flb[i] if dirn[i] == 1 else fub[i]
+    return pd.Series(dirn, index=c.index), pd.Series(line, index=c.index)
+
+
+def mfi(h, l, c, v, n):
+    tp = (h + l + c) / 3
+    mf, d = tp * v, tp.diff()
+    pos = mf.where(d > 0, 0.0).rolling(n).sum()
+    neg = mf.where(d < 0, 0.0).rolling(n).sum()
+    return 100 - 100 / (1 + pos / neg)
+
+
+def obv(c, v):
+    return (np.sign(c.diff()).fillna(0) * v).cumsum()
+
+
+def fisher(h, l, n):
+    """Ehlers' Fisher Transform of the median price over n bars. Returns (fisher, trigger),
+    where the trigger is the previous bar's value, so 'Fisher crosses below its trigger'
+    means Fisher has turned down."""
+    mid = ((h + l) / 2).values
+    s = pd.Series(mid)
+    hi, lo = s.rolling(n).max().values, s.rolling(n).min().values
+    N = len(mid)
+    fish = np.full(N, np.nan)
+    v_prev, f_prev = 0.0, 0.0
+    for i in range(N):
+        if np.isnan(hi[i]) or hi[i] == lo[i]:
+            continue
+        v = 0.33 * 2 * ((mid[i] - lo[i]) / (hi[i] - lo[i]) - 0.5) + 0.67 * v_prev
+        v = max(min(v, 0.999), -0.999)
+        f = 0.5 * np.log((1 + v) / (1 - v)) + 0.5 * f_prev
+        fish[i], v_prev, f_prev = f, v, f
+    f_ser = pd.Series(fish, index=h.index)
+    return f_ser, f_ser.shift(1)
+
+
+def divergence(price, osc, look=10, prior=30):
+    """+1 bullish (lower price low, higher oscillator low), -1 bearish, else 0.
+    Deliberately simple: compares the last `look` bars with the `prior` bars before."""
+    if len(price) < look + prior:
+        return 0
+    pr, po = price.iloc[-look:], price.iloc[-(look + prior):-look]
+    orc, opr = osc.iloc[-look:], osc.iloc[-(look + prior):-look]
+    if pr.min() < po.min() and orc.min() > opr.min():
+        return 1
+    if pr.max() > po.max() and orc.max() < opr.max():
+        return -1
+    return 0
+
+
+def sgn(x, pos, neg):
+    return 1 if x > pos else (-1 if x < neg else 0)
+
+
+def cross_state(fast, slow):
+    """(+1 if fast is above slow else -1, sessions since the last cross)."""
+    d = np.sign(fast - slow).dropna()
+    d = d[d != 0].values
+    if len(d) == 0:
+        return 0, 0
+    ch = np.where(d[1:] != d[:-1])[0]
+    days = int(len(d) - 1 - (ch[-1] + 1)) if len(ch) else int(len(d))
+    return int(d[-1]), days
+
+
+# ----------------------------------------------------------------- analysis
+def analyze(df, vol=None, bench=None):
+    """df: columns Open, High, Low, Close, Volume (daily, ascending).
+    vol: optional volume series to use instead (index proxy)."""
+    if df is None or len(df) < MIN_BARS:
+        return None
+    n_bars = len(df)
+    full = n_bars >= P["ma_slow"] + 10      # False for recent listings: no 200 DMA yet
+    h, l, c = df["High"], df["Low"], df["Close"]
+    v = (vol if vol is not None else df["Volume"]).reindex(df.index).fillna(0)
+
+    sma_f, sma_m, sma_s = (c.rolling(P[k]).mean() for k in ("ma_fast", "ma_mid", "ma_slow"))
+    st_dir, st_line = supertrend(h, l, c, P["st_len"], P["st_mult"])
+    adx_, pdi, mdi = adx(h, l, c, P["adx_len"])
+    rsi_ = rsi(c, P["rsi_len"])
+    has_vol = v.tail(60).sum() > 0
+    mfi_ = mfi(h, l, c, v, P["mfi_len"]) if has_vol else pd.Series(np.nan, index=c.index)
+    obv_ = obv(c, v)
+    vol_avg = v.rolling(P["vol_len"]).mean()
+
+    bbw = (4 * c.rolling(20).std()) / c.rolling(20).mean()          # Bollinger bandwidth
+    squeeze = bool(bbw.iloc[-1] <= bbw.tail(120).quantile(0.10))
+    hi52, lo52 = h.tail(252).max(), l.tail(252).min()
+
+    last = lambda s: float(s.iloc[-1])
+    close = last(c)
+    vol_ratio = float(v.iloc[-1] / vol_avg.iloc[-1]) if has_vol and vol_avg.iloc[-1] > 0 else np.nan
+
+    # ---- grouped scores, each -1..+1
+    trend_parts = [
+        1 if close > last(sma_m) else -1,
+        1 if last(sma_f) > last(sma_m) else -1,
+        int(st_dir.iloc[-1]),
+        (1 if last(pdi) > last(mdi) else -1) if last(adx_) >= P["adx_min"] else 0,
+    ]
+    if full:                                  # the two checks that need 200 sessions of history
+        trend_parts += [1 if close > last(sma_s) else -1,
+                        1 if last(sma_m) > last(sma_s) else -1]
+    trend = sum(trend_parts) / len(trend_parts)
+
+    mom_parts = [sgn(last(rsi_), 55, 45)]
+    if has_vol:
+        mom_parts.append(sgn(last(mfi_), 55, 45))
+    mom = sum(mom_parts) / len(mom_parts)
+
+    if has_vol:
+        vol_parts = [1 if obv_.iloc[-1] > obv_.rolling(20).mean().iloc[-1] else -1]
+        if vol_ratio == vol_ratio and vol_ratio >= 1.2:
+            vol_parts.append(1 if c.iloc[-1] > c.iloc[-2] else -1)
+        vscore = sum(vol_parts) / len(vol_parts)
+    else:
+        vscore = 0.0
+
+    score = W_TREND * trend + W_MOM * mom + W_VOL * vscore
+    label = "Bullish" if score >= BULL_AT else ("Bearish" if score <= BEAR_AT else "Neutral")
+
+    # ---- timing / early-warning flags
+    flips = np.where(st_dir.values != st_dir.values[-1])[0]
+    st_days = int(len(st_dir) - 1 - flips[-1]) if len(flips) else int(len(st_dir))
+    cross200 = np.sign(c - sma_s).tail(6)
+    crossed_200 = 0
+    if cross200.nunique() > 1:
+        crossed_200 = int(cross200.iloc[-1])  # +1 crossed above, -1 crossed below recently
+
+    rsi_div = divergence(c, rsi_)
+    mfi_div = divergence(c, mfi_) if has_vol else 0
+
+    # ---- exhaustion checks (feed the Signal). Both sides are computed; the one that matters
+    # for this stock is kept: a Bearish stock is checked for a tired DOWN-move (a possible bottom),
+    # every other stock for a tired UP-move (a possible top).
+    fish_, fish_trig = fisher(h, l, P["fisher_len"])
+    fish_state, fish_days = cross_state(fish_, fish_trig)
+    fish_peak, fish_low = float(fish_.tail(10).max()), float(fish_.tail(10).min())
+    look = rsi_.tail(P["rsi_look"])
+    rsi_peak, rsi_low, rsi_now = float(look.max()), float(look.min()), last(rsi_)
+    adx_now, adx_prev = last(adx_), float(adx_.iloc[-4])
+    adx_txt = f"ADX {adx_now:.0f} and no longer rising" if (adx_now >= P["adx_mature"] and adx_now <= adx_prev) else None
+
+    up_why, dn_why = [], []
+    if rsi_peak >= P["rsi_hot"] and rsi_now <= rsi_peak - P["rsi_move"]:
+        up_why.append(f"daily RSI rolled over from {rsi_peak:.0f} (now {rsi_now:.0f})")
+    if fish_state < 0 and fish_peak >= P["fisher_hi"]:
+        up_why.append(f"Fisher turned down after peaking at {fish_peak:.1f}")
+    if rsi_low <= P["rsi_cold"] and rsi_now >= rsi_low + P["rsi_move"]:
+        dn_why.append(f"daily RSI bounced from {rsi_low:.0f} (now {rsi_now:.0f})")
+    if fish_state > 0 and fish_low <= -P["fisher_hi"]:
+        dn_why.append(f"Fisher turned up after bottoming at {fish_low:.1f}")
+    if adx_txt:                                   # direction-neutral: a mature trend either way
+        up_why.append(adx_txt)
+        dn_why.append(adx_txt)
+    exh_side = "down" if label == "Bearish" else "up"
+    exh_why = dn_why if exh_side == "down" else up_why
+    # (the RSI/MFI divergence flag is deliberately not counted here: it is too noisy to drive the Signal)
+
+    # ---- moving-average cross state, risk and relative-strength context
+    ma2050, ma2050_d = cross_state(sma_f, sma_m)
+    ma50200, ma50200_d = cross_state(sma_m, sma_s)
+    atr_pct = float(rma(true_range(h, l, c), 14).iloc[-1] / close * 100)
+    st_dist = (close - last(st_line)) / close * 100          # +ve: stop below price (uptrend)
+    prior = c.iloc[-21:-1]
+    breakout = 1 if close > prior.max() else (-1 if close < prior.min() else 0)
+    rs63 = None                                              # 3-month return minus Nifty's
+    if bench is not None and len(c) > 64:
+        b = bench.reindex(c.index).ffill()
+        if b.iloc[-1] == b.iloc[-1] and b.iloc[-64] == b.iloc[-64]:
+            rs63 = float((c.iloc[-1] / c.iloc[-64] - 1) * 100 - (b.iloc[-1] / b.iloc[-64] - 1) * 100)
+
+    r = lambda x, d=2: None if x != x else round(float(x), d)
+    return {
+        "close": r(close), "chg1d": r((close / last(c.shift(1)) - 1) * 100),
+        "label": label, "score": r(score, 2),
+        "trend": r(trend), "mom": r(mom), "volscore": r(vscore),
+        "st_dir": int(st_dir.iloc[-1]), "st_days": st_days, "st_line": r(last(st_line)),
+        "adx": r(last(adx_), 1), "pdi": r(last(pdi), 1), "mdi": r(last(mdi), 1),
+        "rsi": r(last(rsi_), 1), "mfi": r(last(mfi_), 1),
+        "vol_ratio": r(vol_ratio),
+        "sma20": r(last(sma_f)), "sma50": r(last(sma_m)), "sma200": r(last(sma_s)),
+        "vs200": r((close / last(sma_s) - 1) * 100, 1),
+        "from_hi52": r((close / hi52 - 1) * 100, 1),
+        "squeeze": squeeze, "rsi_div": rsi_div, "mfi_div": mfi_div,
+        "crossed_200": crossed_200, "bars": n_bars, "short_history": not full,
+        "fisher": r(last(fish_)), "fisher_dir": fish_state, "fisher_days": fish_days,
+        "fisher_peak": r(fish_peak, 1), "rsi_peak": r(rsi_peak, 0),
+        "exh": len(exh_why), "exh_why": exh_why, "exh_side": exh_side,
+        "ma_20_50": ma2050, "ma_20_50_days": ma2050_d,
+        "ma_50_200": ma50200, "ma_50_200_days": ma50200_d,
+        "atr_pct": r(atr_pct), "st_dist": r(st_dist, 1), "breakout": breakout,
+        "rs63": None if rs63 is None else r(rs63, 1),
+        "spark": [round(float(x), 2) for x in c.tail(60)],
+    }
+
+
+def breadth(rows):
+    n = len(rows)
+    if n == 0:
+        return {}
+    pct = lambda f: round(100 * sum(1 for x in rows if f(x)) / n, 1)
+    return {
+        "n": n,
+        "above50": pct(lambda x: x["close"] > x["sma50"]),
+        "above200": pct(lambda x: x["sma200"] is not None and x["close"] > x["sma200"]),
+        "st_up": pct(lambda x: x["st_dir"] == 1),
+        "adx_trending": pct(lambda x: (x["adx"] or 0) >= P["adx_min"]),
+        "bullish": sum(1 for x in rows if x["label"] == "Bullish"),
+        "neutral": sum(1 for x in rows if x["label"] == "Neutral"),
+        "bearish": sum(1 for x in rows if x["label"] == "Bearish"),
+    }
+
+
+# -------------------------------------------------------------------- data
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))     # India has no DST, so a fixed offset is safe
+DAILY_FINAL = dt.time(15, 45)    # after this (IST) a daily candle is treated as final
+SESSION_END = dt.time(15, 30)
+
+
+def now_ist():
+    return dt.datetime.now(IST)
+
+
+def drop_incomplete_daily(d):
+    """During market hours Yahoo returns today's half-finished candle. Drop it so that every
+    indicator is computed on completed sessions only."""
+    if len(d) < 2:
+        return d
+    n = now_ist()
+    if d.index[-1].date() == n.date() and n.time() < DAILY_FINAL:
+        return d.iloc[:-1]
+    return d
+
+
+def expected_last_session(n):
+    """Most recent weekday whose daily candle should be final by time n (holidays not known)."""
+    d = n.date()
+    if n.weekday() < 5 and n.time() >= DAILY_FINAL:
+        return d
+    d -= dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def fetch_prices(tickers, period="2y"):
+    """Daily OHLCV per ticker via Yahoo Finance. Swap this function to use Dhan."""
+    import yfinance as yf
+    raw = yf.download(tickers, period=period, interval="1d", group_by="ticker",
+                      auto_adjust=True, progress=False, threads=True)
+    out = {}
+    for t in tickers:
+        try:
+            d = raw[t][["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+            d = drop_incomplete_daily(d)
+            if len(d):
+                out[t] = d
+        except KeyError:
+            pass
+    return out
+
+
+# ------------------------------------------------------------ market context
+HISTORY_FILE = "history.json"       # grows daily: PCR and FII/DII flows (NSE gives only "today")
+NSE_HOME = "https://www.nseindia.com"
+NSE_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": NSE_HOME + "/option-chain",
+}
+
+
+def vix_stats(df):
+    if df is None or len(df) < 30:
+        return None
+    c = df["Close"]
+    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    pct_rank = float((c.tail(252) < last).mean() * 100)
+    # regime bands are rules of thumb, not statistics
+    regime = "Low" if last < 13 else ("Normal" if last < 18 else ("Elevated" if last < 24 else "High"))
+    return {
+        "value": round(last, 2), "chg1d": round((last / prev - 1) * 100, 1),
+        "sma20": round(float(c.tail(20).mean()), 2), "pct_rank_1y": round(pct_rank),
+        "regime": regime, "spark": [round(float(x), 2) for x in c.tail(60)],
+    }
+
+
+def nse_session():
+    import requests
+    s = requests.Session()
+    s.headers.update(NSE_HEADERS)
+    s.get(NSE_HOME, timeout=15)          # sets the cookies NSE's API insists on
+    return s
+
+
+def _oi_summary(rows, spot):
+    call_oi, put_oi, iv_by = {}, {}, {}
+    call_chg = put_chg = 0.0
+    for d in rows:
+        k = float(d["strikePrice"])
+        ce, pe = d.get("CE"), d.get("PE")
+        if ce:
+            call_oi[k] = float(ce.get("openInterest") or 0)
+            call_chg += float(ce.get("changeinOpenInterest") or 0)
+        if pe:
+            put_oi[k] = float(pe.get("openInterest") or 0)
+            put_chg += float(pe.get("changeinOpenInterest") or 0)
+        ivs = [float(x.get("impliedVolatility") or 0) for x in (ce, pe) if x]
+        ivs = [v for v in ivs if v > 0]
+        if ivs:
+            iv_by[k] = sum(ivs) / len(ivs)
+    tc, tp = sum(call_oi.values()), sum(put_oi.values())
+    strikes = sorted(set(call_oi) | set(put_oi))
+    pain = {K: sum(call_oi.get(s, 0) * max(K - s, 0) + put_oi.get(s, 0) * max(s - K, 0)
+                   for s in strikes) for K in strikes}
+    above = {k: v for k, v in call_oi.items() if k >= spot}
+    below = {k: v for k, v in put_oi.items() if k <= spot}
+    atm = min(iv_by, key=lambda k: abs(k - spot)) if iv_by else None
+    return {
+        "pcr": tp / tc if tc else None,
+        "max_pain": min(pain, key=pain.get) if pain else None,
+        "resistance": max(above, key=above.get) if above else None,   # biggest call OI at/above spot
+        "support": max(below, key=below.get) if below else None,      # biggest put OI at/below spot
+        "call_chg": call_chg, "put_chg": put_chg,
+        "atm_iv": iv_by.get(atm) if atm is not None else None,
+    }
+
+
+def _nse_json(s, url):
+    r = s.get(url, timeout=20)
+    try:
+        return r.json()
+    except ValueError:
+        raise RuntimeError(f"HTTP {r.status_code}, not JSON, body starts {r.text[:100]!r}")
+
+
+def _chain_v3(s):
+    """Newer NSE endpoints: one call for the expiry list, then one per expiry (nearest three)."""
+    info = _nse_json(s, NSE_HOME + "/api/option-chain-contract-info?symbol=NIFTY")
+    expiries = info["expiryDates"]
+    rows, spot = [], None
+    for exp in expiries[:3]:
+        rec = _nse_json(s, f"{NSE_HOME}/api/option-chain-v3?type=Indices&symbol=NIFTY&expiry={exp}")["records"]
+        spot = float(rec["underlyingValue"])
+        rows += [dict(d, expiryDate=exp) for d in rec["data"]]
+    if not rows:
+        raise RuntimeError("no rows returned")
+    return spot, rows, expiries
+
+
+def _chain_legacy(s):
+    rec = _nse_json(s, NSE_HOME + "/api/option-chain-indices?symbol=NIFTY")["records"]
+    if not rec.get("data"):
+        raise RuntimeError("no rows returned")
+    return float(rec["underlyingValue"]), rec["data"], rec["expiryDates"]
+
+
+def _load_chain(s):
+    s.get(NSE_HOME + "/option-chain", timeout=15)      # extra cookie warm-up, like the website does
+    errs = []
+    for name, fn in (("v3", _chain_v3), ("legacy", _chain_legacy)):
+        try:
+            return fn(s)
+        except Exception as e:
+            errs.append(f"{name} endpoint: {e}")
+    raise RuntimeError(" | ".join(errs))
+
+
+def fetch_option_summary(s):
+    spot, data, expiries = _load_chain(s)
+    near = expiries[0]
+    n = _oi_summary([d for d in data if d["expiryDate"] == near], spot)
+    a = _oi_summary(data, spot)
+    pcr = n["pcr"]
+    bias = None if pcr is None else ("Put-heavy" if pcr >= 1.2 else ("Call-heavy" if pcr <= 0.8 else "Balanced"))
+    rnd = lambda x, d=2: None if x is None else round(x, d)
+    return {
+        "expiry": near, "spot": round(spot, 1),
+        "pcr_near": rnd(pcr), "pcr_all": rnd(a["pcr"]), "bias": bias,
+        "max_pain": n["max_pain"], "support": n["support"], "resistance": n["resistance"],
+        "call_oi_chg_lakh": round(n["call_chg"] / 1e5, 1), "put_oi_chg_lakh": round(n["put_chg"] / 1e5, 1),
+        "atm_iv": rnd(n["atm_iv"], 1),
+    }
+
+
+def fetch_fii_dii(s):
+    j = s.get(NSE_HOME + "/api/fiidiiTradeReact", timeout=20).json()
+    out = {}
+    for x in j:
+        key = "fii" if "FII" in str(x["category"]).upper() else "dii"
+        out[key] = float(str(x["netValue"]).replace(",", ""))
+        out["date"] = dt.datetime.strptime(x["date"], "%d-%b-%Y").strftime("%Y-%m-%d")
+    if "fii" not in out or "dii" not in out:
+        raise ValueError("unexpected FII/DII payload")
+    return out
+
+
+def load_history():
+    try:
+        with open(HISTORY_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def update_history(hist, opts, flows, asof):
+    if opts and asof:
+        e = hist.setdefault(asof, {})
+        for k in ("pcr_near", "pcr_all", "max_pain"):
+            e[k] = opts[k]
+    if flows:
+        e = hist.setdefault(flows["date"], {})
+        e["fii"], e["dii"] = flows["fii"], flows["dii"]
+    for k in sorted(hist)[:-400]:
+        del hist[k]
+
+
+def flow_summary(hist):
+    days = sorted(k for k, v in hist.items() if "fii" in v and "dii" in v)
+    if not days:
+        return None
+    tot = lambda key, n: round(sum(hist[d][key] for d in days[-n:]))
+    return {
+        "date": days[-1], "fii": round(hist[days[-1]]["fii"]), "dii": round(hist[days[-1]]["dii"]),
+        "fii_5d": tot("fii", 5), "dii_5d": tot("dii", 5),
+        "fii_20d": tot("fii", 20), "dii_20d": tot("dii", 20),
+        "n_days": len(days),
+        "recent": [{"d": d, "fii": round(hist[d]["fii"]), "dii": round(hist[d]["dii"])} for d in days[-10:]],
+    }
+
+
+def build_market(data, asof):
+    errors, opts, flows = [], None, None
+    vix = vix_stats(data.get(VIX_TICKER))
+    if vix is None:
+        errors.append("India VIX unavailable")
+    try:
+        s = nse_session()
+    except Exception as e:
+        s = None
+        errors.append(f"NSE connection failed: {e}")
+    if s:
+        try:
+            opts = fetch_option_summary(s)
+        except Exception as e:
+            errors.append(f"Option chain failed: {e}")
+        try:
+            flows = fetch_fii_dii(s)
+        except Exception as e:
+            errors.append(f"FII/DII failed: {e}")
+    hist = load_history()
+    update_history(hist, opts, flows, asof)
+    with open(HISTORY_FILE, "w") as f:
+        json.dump(hist, f, separators=(",", ":"))
+    pdays = sorted(k for k, v in hist.items() if "pcr_near" in v)[-30:]
+    return {
+        "vix": vix, "options": opts, "flows": flow_summary(hist),
+        "pcr_hist": [{"d": d, "pcr": hist[d]["pcr_near"]} for d in pdays],
+        "errors": errors,
+    }
+
+
+# ------------------------------------------------------------- hourly (1H)
+H = dict(
+    ema_fast=20, ema_slow=50,        # hourly EMAs
+    st_len=10, st_mult=3.0,          # hourly supertrend
+    adx_len=14, rsi_len=14, mfi_len=14,
+    fresh=6,                         # a supertrend flip within this many bars (about one session) is "fresh"
+    pull_rsi=50,                     # "Pullback": hourly RSI below this while price is under the 1H 20 EMA
+    hot_rsi=72,                      # "Extended": hourly RSI at or above this
+    min_bars=120,                    # fewer hourly bars than this: the stock is left out of the tab
+)
+HOURLY_PERIOD = "6mo"                # Yahoo allows hourly history for the last 730 days
+
+
+def drop_incomplete_hourly(d):
+    """Keep only completed hourly bars (in IST). A bar is complete once its hour has ended; the
+    last bar of the session ends at 15:30, not an hour after it starts."""
+    if not len(d):
+        return d
+    d = d.copy()
+    d.index = d.index.tz_localize(IST) if d.index.tz is None else d.index.tz_convert(IST)
+    n = now_ist()
+    keep = []
+    for s in d.index.to_pydatetime():
+        end = min(s + dt.timedelta(hours=1), s.replace(hour=15, minute=30, second=0, microsecond=0))
+        keep.append(end <= n)
+    return d[np.array(keep, dtype=bool)]
+
+
+def fetch_hourly(tickers, period=HOURLY_PERIOD):
+    """1-hour OHLCV per ticker via Yahoo Finance. Swap this function to use Dhan's intraday API
+    (60-minute candles) later; it only has to return {ticker: DataFrame} like fetch_prices()."""
+    import yfinance as yf
+    raw = yf.download(tickers, period=period, interval="1h", group_by="ticker",
+                      auto_adjust=True, progress=False, threads=True)
+    out = {}
+    for t in tickers:
+        try:
+            d = raw[t][["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+        except KeyError:
+            continue
+        d = drop_incomplete_hourly(d)
+        if len(d):
+            out[t] = d
+    return out
+
+
+def analyze_hourly(df):
+    """Hourly trend state, momentum and distance from the hourly EMAs for one instrument."""
+    if df is None or len(df) < H["min_bars"]:
+        return None
+    h, l, c = df["High"], df["Low"], df["Close"]
+    v = df["Volume"].fillna(0)
+    ema_f = c.ewm(span=H["ema_fast"], adjust=False).mean()
+    ema_s = c.ewm(span=H["ema_slow"], adjust=False).mean()
+    st_dir, _ = supertrend(h, l, c, H["st_len"], H["st_mult"])
+    adx_, pdi, mdi = adx(h, l, c, H["adx_len"])
+    rsi_ = rsi(c, H["rsi_len"])
+    has_vol = v.tail(60).sum() > 0
+    mfi_ = mfi(h, l, c, v, H["mfi_len"]) if has_vol else pd.Series(np.nan, index=c.index)
+
+    close, d = float(c.iloc[-1]), int(st_dir.iloc[-1])
+    flips = np.where(st_dir.values != d)[0]
+    st_bars = int(len(st_dir) - 1 - flips[-1]) if len(flips) else int(len(st_dir))
+    f, s = float(ema_f.iloc[-1]), float(ema_s.iloc[-1])
+    state = "Up" if (d > 0 and close > s) else ("Down" if (d < 0 and close < s) else "Mixed")
+    r = lambda x, n=2: None if x != x else round(float(x), n)
+    return {
+        "close": r(close), "state": state, "st_dir": d, "st_bars": st_bars,
+        "ema20": r(f), "ema50": r(s),
+        "dist_ema20": r((close / f - 1) * 100), "dist_ema50": r((close / s - 1) * 100),
+        "rsi": r(rsi_.iloc[-1], 1), "mfi": r(mfi_.iloc[-1], 1), "adx": r(adx_.iloc[-1], 1),
+        "atr_pct": r(rma(true_range(h, l, c), 14).iloc[-1] / close * 100),
+        "spark": [round(float(x), 2) for x in c.tail(60)],
+    }
+
+
+def classify_setup(daily_label, hr):
+    """Combine the daily trend label with the hourly state into one plain-language setup.
+    The rules are deliberately simple and live here so they are easy to change."""
+    up = hr["st_dir"] > 0
+    fresh = hr["st_bars"] <= H["fresh"]
+    rsi_h = hr["rsi"] if hr["rsi"] is not None else 50
+    if daily_label == "Bullish":
+        if up and fresh:
+            return "Re-entry trigger"        # hourly turned up inside a daily uptrend
+        if not up and fresh:
+            return "Early warning"           # hourly just turned down inside a daily uptrend
+        if up and rsi_h >= H["hot_rsi"]:
+            return "Extended"
+        if up and hr["dist_ema20"] < 0 and rsi_h < H["pull_rsi"]:
+            return "Pullback"                # dip inside an uptrend, hourly trend still up
+        if up:
+            return "Trend intact"
+        return "Hourly weak"                 # hourly trend has been down for a while
+    if daily_label == "Bearish":
+        return "Bounce in downtrend" if (up and fresh) else "Downtrend: avoid"
+    return "No daily trend"
+
+
+SIGNALS = ["BUY", "WATCH", "HOLD", "WAIT", "REDUCE", "AVOID"]
+
+
+def decide_signal(d, hr):
+    """One plain-language signal per stock, plus the reason.
+    d = the stock's daily analysis, hr = its hourly analysis (with 'setup').
+    Where the timeframes disagree, the daily 'maturity' checks win: an hourly re-entry inside
+    an exhausted daily move is not treated as a buy. Thresholds live in P and H at the top."""
+    label, setup, exh = d["label"], hr["setup"], d["exh"]
+    mature = "; ".join(d["exh_why"])
+    hourly_down = setup in ("Early warning", "Hourly weak")
+    if label == "Bearish":
+        # d["exh"] counts signs that the DOWN-move is tired (a possible bottom). There is no
+        # sell or short signal: the bearish side only ever moves AVOID -> WATCH -> BUY (early).
+        if exh >= 2:
+            turned = hr["state"] == "Up" and d["close"] > d["sma20"]
+            if turned:
+                return "BUY", (f"Early reversal entry, against the daily Bearish trend (higher risk). The down-move "
+                               f"looks exhausted ({mature}), the hourly trend is up and price is back above the daily 20 DMA")
+            return "WATCH", (f"Daily Bearish, but the down-move looks exhausted ({mature}). A base may be forming. "
+                             f"Wait for the hourly trend to turn up and price to get back above the daily 20 DMA before buying")
+        note = f" (one sign the down-move is tiring: {mature})" if exh == 1 else ""
+        return "AVOID", f"Daily trend is Bearish{note}"
+    if label != "Bullish":
+        return "WAIT", "No clear daily trend"
+    if exh >= 2:
+        if hourly_down:
+            return "REDUCE", f"Daily up-move looks exhausted ({mature}) and the hourly trend is turning down"
+        return "WAIT", (f"Daily up-move looks mature ({mature}). Hourly says: {setup}. "
+                        f"Avoid a fresh entry; if you hold, consider tightening the stop")
+    if hourly_down:
+        return "WAIT", f"Daily Bullish, but the hourly trend is down ({setup}). Wait for the hourly to turn up"
+    if exh == 0 and setup == "Re-entry trigger":
+        return "BUY", "Daily Bullish with no exhaustion flags; hourly supertrend just turned up"
+    if exh == 0 and setup == "Pullback":
+        return "WATCH", "Daily Bullish with no exhaustion flags; dip forming on the hourly. Wait for the hourly to turn up"
+    note = f" One exhaustion flag: {mature}." if exh == 1 else ""
+    return "HOLD", f"Daily Bullish, hourly {setup}. No fresh entry signal.{note}"
+
+
+def build_hourly(uni, universes):
+    tick = set()
+    for x in uni.values():
+        tick |= {yahoo(s) for s in x["symbols"]} | {x["cfg"]["index"]}
+    hd = fetch_hourly(sorted(tick))
+    last = max((d.index[-1] for d in hd.values()), default=None)
+    out = {"last_bar": last.strftime("%Y-%m-%d %H:%M") if last is not None else None,
+           "params": H, "indices": {}, "stocks": [], "missing": []}
+    for key, x in uni.items():
+        ih = analyze_hourly(hd.get(x["cfg"]["index"]))
+        if ih:
+            idx_daily = universes[key]["index"]
+            lab = idx_daily["label"] if idx_daily else "Neutral"
+            ih.update(name=x["cfg"]["name"], daily_label=lab, setup=classify_setup(lab, ih))
+            if idx_daily:
+                ih["signal"], ih["why"] = decide_signal(idx_daily, ih)
+            out["indices"][key] = ih
+        for r in universes[key]["stocks"]:
+            hr = analyze_hourly(hd.get(yahoo(r["symbol"])))
+            if hr is None:
+                out["missing"].append(r["symbol"])
+                continue
+            hr.update(symbol=r["symbol"], universe=key, daily_label=r["label"], daily_score=r["score"],
+                      rs_rank=r.get("rs_rank"), setup=classify_setup(r["label"], hr),
+                      d_rsi=r["rsi"], d_adx=r["adx"], d_fisher_dir=r["fisher_dir"], exh=r["exh"], exh_side=r["exh_side"])
+            hr["signal"], hr["why"] = decide_signal(r, hr)
+            r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
+            out["stocks"].append(hr)
+    return out
+
+
+# ------------------------------------------------------------------- guide page
+GUIDE_TEMPLATE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nifty Trend Dashboard: Guide</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--muted:#6b7686;--line:#e3e7ee;--accent:#2457d6;--code:#eef1f6}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--card:#171d27;--ink:#e6eaf1;--muted:#8c97a8;--line:#262e3b;--accent:#7ea2ff;--code:#202836}}
+*{box-sizing:border-box}
+html{scroll-padding-top:60px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.top{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;z-index:2}
+.top a{color:var(--accent);text-decoration:none;font-weight:600}
+.wrap{max-width:940px;margin:0 auto;padding:16px 16px 60px}
+article{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 26px 26px}
+h1{font-size:26px;margin:18px 0 8px}
+h2{font-size:20px;margin:30px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:22px 0 6px}
+p,li{margin:6px 0}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto}
+pre code{padding:0;background:none}
+table{border-collapse:collapse;margin:12px 0;font-size:14px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+a{color:var(--accent)}
+.toc{margin:12px 0 4px;font-size:13px;color:var(--muted);line-height:2}
+.toc a{margin-right:14px;white-space:nowrap}
+</style></head><body>
+<div class="top"><span>Guide &amp; signal logic</span><a href="index.html">&larr; Back to the dashboard</a></div>
+<div class="wrap"><article id="doc">{{BODY}}</article></div>
+<script>
+(function(){
+  var doc = document.getElementById('doc'), hs = doc.querySelectorAll('h2');
+  if(hs.length < 3) return;
+  var box = document.createElement('div'); box.className = 'toc'; box.appendChild(document.createTextNode('Jump to: '));
+  hs.forEach(function(h){
+    if(!h.id) return;
+    var a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent; box.appendChild(a);
+    box.appendChild(document.createTextNode(' '));      // a space lets the links wrap onto the next line
+  });
+  var h1 = doc.querySelector('h1'); if(h1) h1.insertAdjacentElement('afterend', box);
+})();
+</script></body></html>"""
+
+
+def build_guide(readme="README.md", out="guide.html"):
+    """Render README.md into a self-contained guide.html. The dashboard links to it, so the
+    guide always matches the README. Uses the 'markdown' package when installed; otherwise
+    the README is shown as plain text."""
+    import html
+    import os
+    if not os.path.exists(readme):
+        return False
+    with open(readme, encoding="utf-8") as f:
+        text = f.read()
+    try:
+        import markdown
+        body = markdown.markdown(text, extensions=["tables", "fenced_code", "toc"])
+    except ImportError:
+        body = "<pre style='white-space:pre-wrap'>" + html.escape(text) + "</pre>"
+        print("  note: 'markdown' is not installed, so guide.html shows the README as plain text "
+              "(fix: pip install markdown)")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(GUIDE_TEMPLATE.replace("{{BODY}}", body))
+    return True
+
+
+# -------------------------------------------------------------------- main
+def load_symbols(u):
+    """Prefer NSE's published constituent list so index reconstitutions are picked up
+    automatically; fall back to the built-in list if it can't be fetched."""
+    try:
+        import csv
+        import io
+        import requests
+        r = requests.get(LIST_URL.format(u["csv"]), headers={"User-Agent": NSE_HEADERS["User-Agent"]}, timeout=15)
+        r.raise_for_status()
+        rows = csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")))
+        syms = [x["Symbol"].strip() for x in rows
+                if x.get("Symbol") and not x["Symbol"].strip().upper().startswith("DUMMY")]
+        if 45 <= len(syms) <= 55:
+            return syms, "NSE live list"
+    except Exception:
+        pass
+    return list(u["fallback"]), "built-in list (check against NSE)"
+
+
+def main():
+    uni = {}
+    for key, u in UNIVERSES.items():
+        syms, src = load_symbols(u)
+        uni[key] = {"cfg": u, "symbols": syms, "source": src}
+        print(f"{u['name']}: {len(syms)} symbols from {src}")
+
+    tickers = {INDEX_TICKER, INDEX_VOLUME_PROXY, VIX_TICKER}
+    for x in uni.values():
+        tickers |= {yahoo(s) for s in x["symbols"]} | {x["cfg"]["index"], x["cfg"]["etf"]}
+    data = fetch_prices(sorted(tickers))
+    nifty_close = data[INDEX_TICKER]["Close"] if INDEX_TICKER in data else None
+
+    universes = {}
+    for key, x in uni.items():
+        cfg = x["cfg"]
+        idx_df = data.get(cfg["index"])
+        bench = idx_df["Close"] if idx_df is not None else nifty_close   # relative strength vs own index
+
+        rows, missing = [], []
+        for s in x["symbols"]:
+            df = data.get(yahoo(s))
+            res = analyze(df, bench=bench)
+            if res is None:
+                why = "no Yahoo data" if df is None else f"only {len(df)} sessions"
+                missing.append(f"{s} ({why})")
+                continue
+            res["symbol"] = s
+            rows.append(res)
+        rs = [r["rs63"] for r in rows if r["rs63"] is not None]
+        for r in rows:
+            r["rs_rank"] = None if r["rs63"] is None else round(100 * sum(1 for v in rs if v <= r["rs63"]) / len(rs))
+        rows.sort(key=lambda r: r["score"], reverse=True)
+
+        idx = None
+        if idx_df is not None:
+            proxy = data.get(cfg["etf"])
+            idx = analyze(idx_df, vol=proxy["Volume"] if proxy is not None else None)
+            if idx:
+                idx["symbol"] = cfg["name"]
+        universes[key] = {
+            "name": cfg["name"], "source": x["source"], "index": idx,
+            "breadth": breadth(rows), "stocks": rows, "missing": missing,
+        }
+        print(f"  {cfg['name']}: {len(rows)} analysed; no data: {missing or 'none'}; "
+              f"index {'ok' if idx else 'unavailable'}")
+
+    asof = data[INDEX_TICKER].index[-1].strftime("%Y-%m-%d") if INDEX_TICKER in data else None
+
+    warnings = []
+    exp = expected_last_session(now_ist()).strftime("%Y-%m-%d")
+    if asof and asof < exp:
+        warnings.append(f"Latest daily candle is {asof}, but {exp} should be available. "
+                        f"Yahoo can lag by a day; if {exp} was a market holiday, ignore this.")
+    hourly = None
+    try:
+        hourly = build_hourly(uni, universes)
+        print(f"Hourly: {len(hourly['stocks'])} stocks, last completed bar {hourly['last_bar']}; "
+              f"no hourly data: {hourly['missing'] or 'none'}")
+    except Exception as e:
+        warnings.append(f"Hourly data failed: {e}")
+        print("Hourly data failed:", e)
+
+    out = {
+        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "asof": asof, "params": P,
+        "universes": universes,
+        "hourly": hourly,
+        "warnings": warnings,
+        "market": build_market(data, asof),
+    }
+    with open("data.json", "w") as f:
+        json.dump(out, f, separators=(",", ":"))
+    with open("data.js", "w") as f:           # lets index.html work when opened from disk
+        f.write("window.DASH_DATA=" + json.dumps(out, separators=(",", ":")) + ";")
+    print(f"as of {asof}")
+    for e in warnings + out["market"]["errors"]:
+        print("  note:", e)
+    try:
+        if build_guide():
+            print("guide.html updated from README.md")
+        else:
+            print("  note: README.md not found next to build_data.py, so guide.html was not updated")
+    except Exception as e:
+        print("  note: guide.html not updated:", e)
+
+
+if __name__ == "__main__":
+    main()
