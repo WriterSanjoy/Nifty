@@ -10,6 +10,15 @@ on:
     - cron: "5 10 * * 1-5"     # 10:05 UTC = 15:35 IST, picks up the last hourly bar (15:15-15:30)
     - cron: "5 11 * * 1-5"     # 11:05 UTC = 16:35 IST, final daily candle
   workflow_dispatch: {}
+  # Also rebuild automatically whenever you push a change to the builder, its settings or the README
+  # (the guide page is generated from it). Changes to index.html do not need a rebuild: Vercel redeploys by itself.
+  push:
+    branches: [main]
+    paths:
+      - build_data.py
+      - requirements.txt
+      - README.md
+      - .github/workflows/refresh.yml
 permissions:
   contents: write
 concurrency:
