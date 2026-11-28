@@ -158,6 +158,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>RS rank</b> (0–100): 3-month return vs the tab's own index, ranked within that tab's 50 stocks. 80+ is a leader, 20 or below a laggard.</div>
         <div><b>Signal</b>: one combined call per stock (BUY, WATCH, HOLD, WAIT, REDUCE, AVOID), explained on the 1-Hour tab. Hover a badge for the reason.</div>
         <div><b>Fisher / Exh</b>: Fisher transform value and direction, and the number of exhaustion flags. For a Bullish or Neutral stock the flags show a tiring up-move (RSI rolled over from a high, Fisher turned down after a peak, ADX 40+ and no longer rising); for a Bearish stock they show a tiring down-move (RSI bounced from a low, Fisher turned up after a low, ADX 40+ and no longer rising). Two or more = exhausted.</div>
+        <div><b>From 52wH / 52wL %</b>: distance from the 52-week high (below) and low (above).</div>
+        <div><b>PE, Fwd PE, PB</b>: trailing and forward price/earnings and price/book from Yahoo. Refreshed about once a day. A blank means Yahoo has no figure (for example, negative earnings).</div>
+        <div><b>Graham ₹ / gap %</b>: Graham number = √(22.5 × EPS × book value per share). Gap = Graham value vs the last close: +20 means the price is 20% below it. Blank when EPS or book value is not positive. It was designed for ordinary industrial companies, so read it loosely for banks and financials.</div>
         <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
@@ -373,7 +376,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['exh','Exh',s=>s.exh?`<span class="${s.exh_side==='down'?'up':'dn'}" title="${esc((s.exh_why||[]).join('; '))}">${s.exh}</span>`:'<span class="none">0</span>','','Exhaustion flags (0 to 3). Bullish or Neutral stock: signs the up-move is tiring (red). Bearish stock: signs the down-move is tiring (green). Hover a number for details'],
     ['vol_ratio','Vol ×avg',s=>fmt(s.vol_ratio),'','Today\'s volume vs 20-day average'],
     ['vs200','vs 200DMA %',s=>`<span class="${sign(s.vs200)}">${fmt(s.vs200,1)}</span>`,'',''],
-    ['from_hi52','From 52wH %',s=>fmt(s.from_hi52,1),'',''],
+    ['from_hi52','From 52wH %',s=>fmt(s.from_hi52,1),'','Distance below the 52-week high'],
+    ['from_lo52','From 52wL %',s=>fmt(s.from_lo52,1),'','Distance above the 52-week low'],
+    ['pe','PE',s=>fmt(s.pe,1),'','Trailing price/earnings (Yahoo)'],
+    ['fpe','Fwd PE',s=>fmt(s.fpe,1),'','Forward price/earnings (analyst estimates, Yahoo)'],
+    ['pb','PB',s=>fmt(s.pb,2),'','Price/book (Yahoo)'],
+    ['graham','Graham ₹',s=>fmt(s.graham,0),'','Graham number = √(22.5 × EPS × book value per share)'],
+    ['graham_gap','Graham gap %',s=>s.graham_gap==null?'–':`<span class="${sign(s.graham_gap)}">${s.graham_gap>0?'+':''}${fmt(s.graham_gap,0)}</span>`,'','Graham value vs the last close. +20 means the price is 20% below the Graham value; negative means above it'],
     ['rs_rank','RS rank',s=>s.rs_rank==null?'–':`<span class="${s.rs_rank>=80?'up':s.rs_rank<=20?'dn':''}">${s.rs_rank}</span>`,'','3-month return vs the index, ranked 0–100 within this tab'],
     ['atr_pct','ATR %',s=>fmt(s.atr_pct),'','Average daily range as % of price'],
     ['st_dist','To ST %',s=>fmt(s.st_dist,1),'','Price minus supertrend line, as % of price'],
@@ -609,6 +618,11 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     }
     return o;
   }
+  const fundCells = (o, skipPE=false) => {
+    const d = o.q && o.q.d; if(!d) return '<td>–</td><td>–</td><td>–</td><td>–</td>';
+    const g = d.graham_gap==null ? '–' : `<span class="${sign(d.graham_gap)}">${d.graham_gap>0?'+':''}${fmt(d.graham_gap,0)}%</span>`;
+    return `<td>${fmt(d.pe,1)}</td><td>${fmt(d.pb,2)}</td><td>${fmt(d.graham,0)}</td><td>${g}</td>`;
+  };
   const noData = '<span class="none">not in Nifty 50 / Next 50</span>';
   const actions = sym => `<button class="mini" data-edit="${esc(sym)}">Edit</button> <button class="mini" data-del="${esc(sym)}">✕</button>`;
   const common = o => !o.q ? `<td colspan="5" class="c">${noData}</td>` :
@@ -618,24 +632,24 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const rows = MINE.filter(x=>x.qty>0).sort((a,b)=>a.sym.localeCompare(b.sym)).map(enrich);
     if(!rows.length) return `<div class="card wide"><span class="none">No holdings yet. Add a stock with a quantity under "Add / backup".</span></div>`;
     const T = rows.reduce((t,o)=>o.q&&o.it.avg ? {inv:t.inv+o.invested, val:t.val+o.value, day:t.day+(o.dayRs||0)} : t,{inv:0,val:0,day:0});
-    const head = ['Symbol','Qty','Avg ₹','LTP ₹','Invested','Value','P&L','P&L %','Today %','Signal','Trend','Exh','1H setup','Why','Supertrend stop','To stop %',''];
+    const head = ['Symbol','Qty','Avg ₹','LTP ₹','Invested','Value','P&L','P&L %','Today %','Signal','Trend','Exh','1H setup','Why','Supertrend stop','To stop %','PE','PB','Graham ₹','Graham gap %',''];
     const tr = o => `<tr><td><b>${esc(o.it.sym)}</b>${o.it.note?`<div class="none" style="font-size:11px">${esc(o.it.note)}</div>`:''}</td><td>${o.qty}</td><td>${o.it.avg?fmt(o.it.avg):'–'}</td>` +
       (o.q ? `<td>${fmt(o.px)}</td><td>${o.it.avg?rupee(o.invested):'–'}</td><td>${rupee(o.value)}</td><td>${money(o.pl)}</td><td>${pct(o.plPct)}</td><td>${pct(o.today)}</td>` : `<td colspan="6" class="c">${noData}</td>`) +
       (o.q ? common(o) : '<td colspan="5"></td>') +
-      `<td>${o.stop?fmt(o.stop):'–'}</td><td>${o.toStop==null?'–':pct(o.toStop)}</td><td>${actions(o.it.sym)}</td></tr>`;
-    return `<div class="tablewrap"><table style="min-width:1500px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}
-      <tr class="total"><td>Total</td><td></td><td></td><td></td><td>${rupee(T.inv)}</td><td>${rupee(T.val)}</td><td>${money(T.val-T.inv)}</td><td>${T.inv?pct((T.val/T.inv-1)*100):'–'}</td><td>${T.val?pct(T.day/(T.val-T.day)*100):'–'}</td><td colspan="9"></td></tr></tbody></table></div>
+      `<td>${o.stop?fmt(o.stop):'–'}</td><td>${o.toStop==null?'–':pct(o.toStop)}</td>${fundCells(o)}<td>${actions(o.it.sym)}</td></tr>`;
+    return `<div class="tablewrap"><table style="min-width:1800px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}
+      <tr class="total"><td>Total</td><td></td><td></td><td></td><td>${rupee(T.inv)}</td><td>${rupee(T.val)}</td><td>${money(T.val-T.inv)}</td><td>${T.inv?pct((T.val/T.inv-1)*100):'–'}</td><td>${T.val?pct(T.day/(T.val-T.day)*100):'–'}</td><td colspan="12"></td></tr></tbody></table></div>
       <p class="note">P&L is shown only for rows with an average buy price, and totals use those rows only. "Supertrend stop" is the daily supertrend line (a trailing-stop idea, not an order). Quantities and prices stay in this browser.</p>`;
   }
 
   function watchTable(){
     const rows = MINE.filter(x=>!(x.qty>0)).sort((a,b)=>a.sym.localeCompare(b.sym)).map(enrich);
     if(!rows.length) return `<div class="card wide"><span class="none">Watchlist is empty. Add a stock without a quantity under "Add / backup".</span></div>`;
-    const head = ['Symbol','Added','Price when added','LTP ₹','Since added %','Today %','Signal','Trend','Exh','1H setup','Why','From 52w high','Note',''];
+    const head = ['Symbol','Added','Price when added','LTP ₹','Since added %','Today %','Signal','Trend','Exh','1H setup','Why','From 52w high','From 52w low','PE','PB','Graham ₹','Graham gap %','Note',''];
     const tr = o => `<tr><td><b>${esc(o.it.sym)}</b></td><td>${esc(o.it.added||'–')}</td><td>${o.it.added_px?fmt(o.it.added_px):'–'}</td>` +
-      (o.q ? `<td>${fmt(o.px)}</td><td>${o.since==null?'–':pct(o.since)}</td><td>${pct(o.today)}</td>` + common(o) + `<td>${fmt(o.q.d.from_hi52,1)}%</td>` : `<td colspan="9" class="c">${noData}</td>`) +
+      (o.q ? `<td>${fmt(o.px)}</td><td>${o.since==null?'–':pct(o.since)}</td><td>${pct(o.today)}</td>` + common(o) + `<td>${fmt(o.q.d.from_hi52,1)}%</td><td>${fmt(o.q.d.from_lo52,1)}%</td>` + fundCells(o, true) : `<td colspan="14" class="c">${noData}</td>`) +
       `<td style="text-align:left;white-space:normal">${esc(o.it.note||'')}</td><td>${actions(o.it.sym)}</td></tr>`;
-    return `<div class="tablewrap"><table style="min-width:1400px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
+    return `<div class="tablewrap"><table style="min-width:1700px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
   }
 
   function overview(){

@@ -318,6 +318,7 @@ def analyze(df, vol=None, bench=None):
         "sma20": r(last(sma_f)), "sma50": r(last(sma_m)), "sma200": r(last(sma_s)),
         "vs200": r((close / last(sma_s) - 1) * 100, 1),
         "from_hi52": r((close / hi52 - 1) * 100, 1),
+        "from_lo52": r((close / lo52 - 1) * 100, 1),
         "squeeze": squeeze, "rsi_div": rsi_div, "mfi_div": mfi_div,
         "crossed_200": crossed_200, "bars": n_bars, "short_history": not full,
         "fisher": r(last(fish_)), "fisher_dir": fish_state, "fisher_days": fish_days,
@@ -769,6 +770,94 @@ def build_hourly(uni, universes):
     return out
 
 
+# ------------------------------------------------------- fundamentals (PE, PB, Graham)
+FUND_FILE = "fundamentals.json"
+FUND_MAX_AGE_H = 20          # fundamentals change slowly: refetch about once a day, not on every hourly run
+GRAHAM_K = 22.5
+
+
+def _num(v):
+    try:
+        v = float(v)
+        return v if v == v and abs(v) != float("inf") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _one_fund(sym):
+    import yfinance as yf
+    info = yf.Ticker(yahoo(sym)).info or {}
+    return {"eps": _num(info.get("trailingEps")), "bvps": _num(info.get("bookValue")),
+            "pe": _num(info.get("trailingPE")), "fpe": _num(info.get("forwardPE")),
+            "pb": _num(info.get("priceToBook")), "feps": _num(info.get("forwardEps"))}
+
+
+def graham_number(eps, bvps, ltp=None, pb=None):
+    """Graham number = sqrt(22.5 * EPS * book value per share).
+    Book value per share is Yahoo's bookValue; if that is missing it is ltp / priceToBook, which is the same
+    quantity written the way your Excel formula does it. Returns None when EPS or book value is not positive."""
+    if bvps is None and ltp and pb:
+        bvps = ltp / pb
+    if eps is None or bvps is None or eps <= 0 or bvps <= 0:
+        return None
+    return (GRAHAM_K * eps * bvps) ** 0.5
+
+
+def load_fundamentals(symbols, stamp, fetch=None, workers=6):
+    """Return ({symbol: values}, fetched_stamp, note). Uses the cached file when it is fresh; on failures keeps the
+    previous values for that stock. Never raises: fundamentals are an extra, not a reason to reject a build."""
+    cache = _load_json(FUND_FILE) or {}
+    data, fetched = cache.get("data", {}), cache.get("fetched")
+    fresh = False
+    if fetched:
+        try:
+            age = dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - dt.datetime.strptime(fetched, "%Y-%m-%d %H:%M")
+            fresh = age < dt.timedelta(hours=FUND_MAX_AGE_H) and all(s in data for s in symbols)
+        except ValueError:
+            pass
+    if fresh:
+        return data, fetched, None
+    fetch = fetch or _one_fund
+    from concurrent.futures import ThreadPoolExecutor
+    got, failed = {}, []
+
+    def work(sym):
+        try:
+            v = fetch(sym)
+            return sym, (v if any(x is not None for x in v.values()) else None)
+        except Exception:
+            return sym, None
+    with ThreadPoolExecutor(workers) as ex:
+        for sym, v in ex.map(work, symbols):
+            if v:
+                got[sym] = v
+            else:
+                failed.append(sym)
+    fresh_n = len(got)
+    for sym in failed:                       # keep what we had
+        if sym in data:
+            got[sym] = data[sym]
+    note = None
+    if fresh_n < 0.5 * len(symbols):
+        note = (f"Fundamentals (PE, PB, Graham) could not be refreshed: Yahoo returned data for only {fresh_n} of "
+                f"{len(symbols)} stocks. Showing the last good values" + (f" from {fetched}." if fetched else "."))
+        return (data or got), fetched, note   # old file and old date stay, so the next run tries again
+    with open(FUND_FILE, "w") as f:
+        json.dump({"fetched": stamp, "data": got}, f, separators=(",", ":"))
+    if failed:
+        note = f"Fundamentals missing for {len(failed)} stock(s) today (previous values kept where available): " + ", ".join(sorted(failed)[:12])
+    return got, stamp, note
+
+
+def apply_fundamentals(rows, fund):
+    for r in rows:
+        f = fund.get(r["symbol"]) or {}
+        g = graham_number(f.get("eps"), f.get("bvps"), r["close"], f.get("pb"))
+        r.update({"eps": f.get("eps"), "pe": f.get("pe"), "fpe": f.get("fpe"), "pb": f.get("pb"),
+                  "bvps": f.get("bvps"), "graham": None if g is None else round(g, 1),
+                  "graham_gap": None if g is None or not r["close"] else round((g / r["close"] - 1) * 100, 1)})
+
+
 # ------------------------------------------------- safe publish, signal log, alerts
 SIGNALS_FILE = "signals.json"    # last signal per stock + a short log of changes (written only after a good build)
 LOG_DAYS = 14
@@ -1007,6 +1096,13 @@ def main():
         sys.exit(1)
 
     warnings = list(jumps)
+    stamp0 = now_ist().strftime("%Y-%m-%d %H:%M")
+    all_syms = [r["symbol"] for u in universes.values() for r in u["stocks"]]
+    fund, fund_at, fnote = load_fundamentals(all_syms, stamp0)
+    if fnote:
+        warnings.append(fnote)
+    for u in universes.values():
+        apply_fundamentals(u["stocks"], fund)
     exp = expected_last_session(now_ist()).strftime("%Y-%m-%d")
     if asof and asof < exp:
         warnings.append(f"Latest daily candle is {asof}, but {exp} should be available. "
@@ -1047,7 +1143,7 @@ def main():
     out = {
         "generated_at": stamp + " IST",
         "generated_utc": now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "asof": asof, "params": P,
+        "asof": asof, "fundamentals_at": fund_at, "params": P,
         "universes": universes,
         "hourly": hourly,
         "changes": changes,

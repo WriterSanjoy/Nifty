@@ -120,6 +120,7 @@ As a sanity check, the exhaustion rules were run on random price paths. On rando
 | `vercel.json` | Vercel setting: always serve the latest data files (no stale cache) |
 | `.gitignore` | Keeps Python cache files out of the repo |
 | `requirements.txt` | Python packages for the daily job (version ranges; pin exact versions once you have a good run) |
+| `fundamentals.json` | Generated. Cached PE, PB, EPS and book value per stock, refreshed about once a day (not on every hourly run) |
 | `signals.json` | Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels |
 | `README.md` | This document |
 | `guide.html` | Generated from `README.md`. Opened by the "Guide & signal logic ↗" link on the dashboard |
@@ -281,6 +282,11 @@ The three trend indicators (DMAs, supertrend, ADX) largely overlap, so grouping 
 | Vol ×avg | Today's volume divided by its 20-day average |
 | vs 200DMA % | Price distance above or below the 200 DMA |
 | From 52wH % | Distance below the 52-week high |
+| From 52wL % | Distance above the 52-week low |
+| PE, Fwd PE | Trailing and forward price/earnings from Yahoo (forward uses analyst estimates). Blank when Yahoo has no figure, for example negative earnings |
+| PB | Price/book from Yahoo |
+| Graham ₹ | Graham number = √(22.5 × EPS × book value per share). EPS is Yahoo's trailing EPS; book value per share is Yahoo's `bookValue` (if it is missing, last price ÷ PB, which is the same thing written the way the Excel formula does it). Blank when EPS or book value is not positive |
+| Graham gap % | (Graham ₹ ÷ last close − 1) × 100. +20 means the price is 20% below the Graham value; negative means above it |
 | RS rank | 3-month (63-session) return minus the tab's own index return, ranked 0 to 100 within that tab's 50 stocks. 80 or more = leader, 20 or less = laggard |
 | ATR % | Wilder ATR(14) as a percentage of price (typical daily range) |
 | To ST % | (Price − supertrend line) ÷ price. Rough room to the trailing stop; negative means the stop is above price (downtrend) |
@@ -333,3 +339,9 @@ Lists stocks with fresh events: 20/50 crosses (within 5 sessions), golden and de
 - Backtest the Signal (for example, forward returns and drawdowns after BUY vs WAIT, and after the ↺ setups) on Nifty and its stocks, then tune the exhaustion thresholds from real results rather than rules of thumb
 - Dhan's API as a second data source if Yahoo lags or fails (not built yet; needs a Dhan data subscription and testing against your account)
 - Switch data to Dhan's API (daily and hourly candles, option chain) for reliability
+
+## Fundamentals (PE, PB, Graham): what to keep in mind
+
+- They come from Yahoo's company info, fetched once a day and cached in `fundamentals.json`. If Yahoo fails for some stocks, the previous values are kept; if it fails for more than half, nothing is replaced and a warning shows. Fundamentals never block a build.
+- Yahoo's EPS and book value for Indian companies are sometimes stale, consolidated vs standalone, or missing. Check a few against your own source before relying on them.
+- The Graham number was designed for ordinary companies with tangible assets. For banks, NBFCs, insurers and asset-light businesses the book value is a poor yardstick, so read the gap loosely there. It is a valuation cross-check, not part of the Signal.

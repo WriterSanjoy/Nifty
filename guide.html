@@ -253,6 +253,10 @@ a{color:var(--accent)}
 <td>Python packages for the daily job (version ranges; pin exact versions once you have a good run)</td>
 </tr>
 <tr>
+<td><code>fundamentals.json</code></td>
+<td>Generated. Cached PE, PB, EPS and book value per stock, refreshed about once a day (not on every hourly run)</td>
+</tr>
+<tr>
 <td><code>signals.json</code></td>
 <td>Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels</td>
 </tr>
@@ -540,6 +544,26 @@ python build_data.py
 <td>Distance below the 52-week high</td>
 </tr>
 <tr>
+<td>From 52wL %</td>
+<td>Distance above the 52-week low</td>
+</tr>
+<tr>
+<td>PE, Fwd PE</td>
+<td>Trailing and forward price/earnings from Yahoo (forward uses analyst estimates). Blank when Yahoo has no figure, for example negative earnings</td>
+</tr>
+<tr>
+<td>PB</td>
+<td>Price/book from Yahoo</td>
+</tr>
+<tr>
+<td>Graham ₹</td>
+<td>Graham number = √(22.5 × EPS × book value per share). EPS is Yahoo's trailing EPS; book value per share is Yahoo's <code>bookValue</code> (if it is missing, last price ÷ PB, which is the same thing written the way the Excel formula does it). Blank when EPS or book value is not positive</td>
+</tr>
+<tr>
+<td>Graham gap %</td>
+<td>(Graham ₹ ÷ last close − 1) × 100. +20 means the price is 20% below the Graham value; negative means above it</td>
+</tr>
+<tr>
 <td>RS rank</td>
 <td>3-month (63-session) return minus the tab's own index return, ranked 0 to 100 within that tab's 50 stocks. 80 or more = leader, 20 or less = laggard</td>
 </tr>
@@ -622,6 +646,12 @@ python build_data.py
 <li>Backtest the Signal (for example, forward returns and drawdowns after BUY vs WAIT, and after the ↺ setups) on Nifty and its stocks, then tune the exhaustion thresholds from real results rather than rules of thumb</li>
 <li>Dhan's API as a second data source if Yahoo lags or fails (not built yet; needs a Dhan data subscription and testing against your account)</li>
 <li>Switch data to Dhan's API (daily and hourly candles, option chain) for reliability</li>
+</ul>
+<h2 id="fundamentals-pe-pb-graham-what-to-keep-in-mind">Fundamentals (PE, PB, Graham): what to keep in mind</h2>
+<ul>
+<li>They come from Yahoo's company info, fetched once a day and cached in <code>fundamentals.json</code>. If Yahoo fails for some stocks, the previous values are kept; if it fails for more than half, nothing is replaced and a warning shows. Fundamentals never block a build.</li>
+<li>Yahoo's EPS and book value for Indian companies are sometimes stale, consolidated vs standalone, or missing. Check a few against your own source before relying on them.</li>
+<li>The Graham number was designed for ordinary companies with tangible assets. For banks, NBFCs, insurers and asset-light businesses the book value is a poor yardstick, so read the gap loosely there. It is a valuation cross-check, not part of the Signal.</li>
 </ul></article></div>
 <script>
 (function(){
