@@ -1,1 +1,28 @@
-
+# Save as .github/workflows/refresh.yml in your repo.
+# Rebuilds data.json / data.js every weekday after the NSE close (~4:30 PM IST) and commits them.
+name: Refresh dashboard data
+on:
+  schedule:
+    - cron: "5 11 * * 1-5"   # 11:05 UTC = 16:35 IST
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install yfinance pandas numpy requests markdown
+      # NSE sometimes blocks GitHub's cloud IPs. If PCR / FII-DII show "unavailable" in the
+      # dashboard, run build_data.py on your own PC instead (Task Scheduler / cron) and push.
+      - run: python build_data.py
+      - name: Commit updated data
+        run: |
+          git config user.name "dashboard-bot"
+          git config user.email "dashboard-bot@users.noreply.github.com"
+          git add data.json data.js history.json guide.html
+          git diff --cached --quiet || git commit -m "Update data $(date -u +%F)"
+          git push
