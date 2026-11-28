@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nifty Trend Dashboard</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1c2330; --muted:#6b7686; --line:#e3e7ee;
+  --bull:#0f8a4b; --bull-bg:#e3f5ea; --bear:#c62f3b; --bear-bg:#fbe7e9; --neu:#8a6d0f; --neu-bg:#fbf3d9;
+  --accent:#2457d6;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10141b; --card:#171d27; --ink:#e6eaf1; --muted:#8c97a8; --line:#262e3b;
+  --bull:#3ecf84; --bull-bg:#14301f; --bear:#ff6b77; --bear-bg:#3a1a1f; --neu:#e2c15a; --neu-bg:#332b12; --accent:#7ea2ff;}
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1360px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.guide{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);background:var(--card);padding:5px 12px;border-radius:7px;white-space:nowrap}
+.guide:hover{border-color:var(--accent)}
+.sub{color:var(--muted);font-size:12px;margin-top:2px}
+.warn{color:var(--neu);font-size:12px;margin-top:4px}
+.layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
+.side{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
+.side button{font:inherit;font-weight:600;text-align:left;padding:11px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.side button:hover{background:var(--card)}
+.side button.on{background:var(--card);color:var(--ink);border-color:var(--line);box-shadow:inset 3px 0 0 var(--accent)}
+.side button .n{font-weight:400;font-size:12px;color:var(--muted)}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px;border-bottom:1px solid var(--line)}
+.subtabs button{font:inherit;font-weight:600;padding:8px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.subtabs button.on{background:var(--card);color:var(--ink);border-color:var(--line)}
+@media (max-width:820px){
+  .layout{grid-template-columns:1fr;gap:6px}
+  .side{flex-direction:row;flex-wrap:wrap;position:static}
+  .side button{padding:8px 12px}
+}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.card.wide{grid-column:1/-1}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;font-weight:600}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:600;font-size:12px}
+.Bullish,.Low,.Put-heavy{background:var(--bull-bg);color:var(--bull)}
+.Bearish,.High,.Call-heavy{background:var(--bear-bg);color:var(--bear)}
+.Neutral,.Normal,.Elevated,.Balanced{background:var(--neu-bg);color:var(--neu)}
+.big{font-size:26px;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border:0}
+.row span:first-child{color:var(--muted)}
+.up{color:var(--bull)} .dn{color:var(--bear)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:3px 0 8px}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.blabel{display:flex;justify-content:space-between;font-size:12px}
+.split{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0}
+.split i{display:block;height:100%}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+.controls button,.controls input,.controls select{font:inherit;padding:5px 11px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+.controls button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.controls .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:1180px}
+table.h{min-width:1500px}
+th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:pointer;position:sticky;top:0;background:var(--card);user-select:none}
+th:first-child,td:first-child{text-align:left}
+td.c{text-align:center}
+tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.flag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;margin-left:3px;border:1px solid var(--line);color:var(--muted)}
+.flag.g{color:var(--bull);border-color:var(--bull)} .flag.r{color:var(--bear);border-color:var(--bear)}
+.note{color:var(--muted);font-size:12px;margin:12px 0}
+svg.sp{width:70px;height:20px;vertical-align:middle}
+svg.fl{width:100%;height:46px;display:block;margin-top:6px}
+.ev{padding:5px 0;border-bottom:1px dashed var(--line);display:flex;gap:10px;align-items:baseline}
+.ev:last-child{border:0}
+.ev .t{flex:0 0 230px;font-weight:600}
+.ev .s{flex:1;min-width:0;overflow-wrap:anywhere}
+@media (max-width:640px){.ev{flex-direction:column;gap:2px}.ev .t{flex:none}}
+.none{color:var(--muted)}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 18px;font-size:12px;color:var(--muted);margin:0 0 4px}
+.legend b{color:var(--ink)}
+.sig{display:inline-block;padding:2px 10px;border-radius:6px;font-weight:700;font-size:12px;letter-spacing:.03em;cursor:help}
+.sig-BUY{background:var(--bull);color:var(--bg)}
+.sig-WATCH{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.sig-HOLD{background:var(--bull-bg);color:var(--bull)}
+.sig-WAIT{background:var(--neu-bg);color:var(--neu)}
+.sig-REDUCE{background:var(--bear-bg);color:var(--bear)}
+.sig-AVOID{background:var(--bear);color:var(--bg)}
+td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>Nifty Trend Dashboard</h1>
+    <a class="guide" href="guide.html" target="_blank" rel="noopener" title="Opens the README (all indicator and signal definitions) in a new tab">Guide &amp; signal logic ↗</a>
+  </div>
+  <div class="layout">
+    <nav class="side" id="tabs" aria-label="Universe"></nav>
+    <main>
+      <div class="sub" id="meta"></div>
+      <div class="warn" id="warn"></div>
+      <div class="subtabs" id="subtabs"></div>
+
+      <section id="pane-summary"><div class="grid" id="top"></div></section>
+      <section id="pane-events" hidden><div class="grid" id="events"></div></section>
+
+      <section id="pane-stocks" hidden>
+        <!-- daily view (Nifty 50 / Next 50) -->
+        <div id="daily-view">
+          <div class="controls" id="controls">
+            <button data-f="All" class="on">All</button>
+            <button data-f="Bullish">Bullish</button>
+            <button data-f="Neutral">Neutral</button>
+            <button data-f="Bearish">Bearish</button>
+            <button data-f="Flags">Has flags</button>
+            <input id="q" placeholder="Search symbol" size="14">
+          </div>
+          <div class="tablewrap"><table id="tbl"></table></div>
+        </div>
+        <!-- hourly view -->
+        <div id="hourly-view" hidden>
+          <div class="controls" id="hcontrols"></div>
+          <div class="tablewrap"><table id="htbl" class="h"></table></div>
+        </div>
+      </section>
+
+      <section id="pane-legend" hidden>
+<div id="daily-legend">
+    <div class="card wide" style="margin-top:14px">
+      <h2>How to read the table</h2>
+      <div class="legend">
+        <div><b>Score</b> (−1 to +1): overall trend reading = 50% T + 30% M + 20% V. ≥ +0.35 Bullish, ≤ −0.35 Bearish, otherwise Neutral.</div>
+        <div><b>T</b> – Trend (−1 to +1): average of six checks: price &gt; 50 DMA, price &gt; 200 DMA, 20 &gt; 50 DMA, 50 &gt; 200 DMA, supertrend up, and ADX ≥ 25 with +DI above −DI (0 if ADX is below 25).</div>
+        <div><b>M</b> – Momentum (−1 to +1): RSI and MFI, each +1 above 55, −1 below 45, 0 in between.</div>
+        <div><b>V</b> – Volume (−1 to +1): OBV above its 20-day average, plus a volume-confirmed move (volume ≥ 1.2× average on an up or down day).</div>
+        <div><b>20/50 and 50/200</b>: ▲ means the faster DMA is above the slower one; the number is sessions since the last cross.</div>
+        <div><b>RS rank</b> (0–100): 3-month return vs the tab's own index, ranked within that tab's 50 stocks. 80+ is a leader, 20 or below a laggard.</div>
+        <div><b>Signal</b>: one combined call per stock (BUY, WATCH, HOLD, WAIT, REDUCE, AVOID), explained on the 1-Hour tab. Hover a badge for the reason.</div>
+        <div><b>Fisher / Exh</b>: Fisher transform value and direction, and the number of exhaustion flags. For a Bullish or Neutral stock the flags show a tiring up-move (RSI rolled over from a high, Fisher turned down after a peak, ADX 40+ and no longer rising); for a Bearish stock they show a tiring down-move (RSI bounced from a low, Fisher turned up after a low, ADX 40+ and no longer rising). Two or more = exhausted.</div>
+        <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
+        <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
+      </div>
+    </div>
+
+    <p class="note">
+      Daily end-of-day data (completed sessions only). PCR is often read as contrarian at extremes (very high can mark oversold conditions), VIX regime bands are rules of thumb, and the option-chain figures are a snapshot of one expiry. All of this is context for your own decision, not a trade signal or investment advice.
+    </p>
+</div>
+<div id="hourly-legend" hidden>
+    <div class="card wide" style="margin-top:14px">
+      <h2>How to read the 1-Hour tab</h2>
+      <div class="legend" id="hlegend"></div>
+    </div>
+    <p class="note">
+      The daily tabs say whether a stock is in an uptrend; this tab looks for a better entry or exit time inside that trend. It uses completed hourly bars only. The setup rules are simple defaults for your own judgement, not signals, and have not been backtested. Not investment advice.
+    </p>
+</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script>
+(function(){
+  const D = window.DASH_DATA;
+  if(!D || !D.universes){ document.body.innerHTML = '<p style="padding:20px">data.js not found or outdated. Run build_data.py first.</p>'; return; }
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const fmt = (x,d=2) => x==null ? '–' : Number(x).toFixed(d);
+  const sign = x => x>0 ? 'up' : x<0 ? 'dn' : '';
+  const inr = x => x==null ? '–' : (x>0?'+':'') + Number(x).toLocaleString('en-IN');
+  const M = D.market || {};
+  const HD = D.hourly && D.hourly.stocks && D.hourly.stocks.length ? D.hourly : null;
+  const uniKeys = Object.keys(D.universes);
+  const keys = uniKeys.concat(HD ? ['hourly'] : []);
+  const hp = location.hash.slice(1).split('/');
+  let tab = keys.includes(hp[0]) ? hp[0] : keys[0];
+  const SUBS = {summary:'Summary', events:'What changed recently', stocks:'Stocks', legend:'Legends'};
+  const subsFor = k => k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
+  let sub = subsFor(tab).includes(hp[1]) ? hp[1] : 'summary';
+  let filter='All', query='', sortKey='score', sortDir=-1;
+  let hUni='All', hSetup='All', hSig='All', hq='', hSortKey='sig_rank', hSortDir=1;
+  const SIGNALS = ['BUY','WATCH','HOLD','WAIT','REDUCE','AVOID'];
+  const sigRank = s => { const i = SIGNALS.indexOf(s.signal); return i<0 ? 99 : i; };
+  const sigBadge = s => s.signal ? `<span class="sig sig-${s.signal}" title="${esc(s.why||'')}">${s.signal}</span>` : '<span class="none">–</span>';
+
+  const notes = (D.warnings||[]).concat((M.errors||[]).map(e=>'Market data: '+e));
+  $('#warn').innerHTML = notes.map(n=>`<div>${esc(n)}</div>`).join('');
+
+  const mst = (d,days) => !d ? '<span class="none">–</span>' : d>0 ? `<span class="up">▲ ${days}d</span>` : `<span class="dn">▼ ${days}d</span>`;
+  function flags(s){
+    const f=[];
+    if(s.rsi_div) f.push(`<span class="flag ${s.rsi_div>0?'g':'r'}">RSI ${s.rsi_div>0?'bull':'bear'} div</span>`);
+    if(s.mfi_div) f.push(`<span class="flag ${s.mfi_div>0?'g':'r'}">MFI ${s.mfi_div>0?'bull':'bear'} div</span>`);
+    if(s.squeeze) f.push('<span class="flag">squeeze</span>');
+    if(s.crossed_200) f.push(`<span class="flag ${s.crossed_200>0?'g':'r'}">${s.crossed_200>0?'↑':'↓'}×200</span>`);
+    if(s.st_days<5) f.push(`<span class="flag ${s.st_dir>0?'g':'r'}">ST&lt;5d</span>`);
+    if(s.breakout) f.push(`<span class="flag ${s.breakout>0?'g':'r'}">${s.breakout>0?'BO20':'BD20'}</span>`);
+    if(s.short_history) f.push(`<span class="flag" title="Only ${s.bars} sessions of data: 200 DMA checks are skipped">new · ${s.bars}d</span>`);
+    return f.join('');
+  }
+  const hasFlags = s => s.rsi_div||s.mfi_div||s.squeeze||s.crossed_200||s.st_days<5||s.breakout;
+
+  function bars(vals, w=240, h=46){
+    if(!vals.length) return '';
+    const mx = Math.max(...vals.map(Math.abs), 1), bw = w/vals.length, mid = h/2;
+    return `<svg class="fl" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">` +
+      `<line x1="0" x2="${w}" y1="${mid}" y2="${mid}" stroke="var(--line)"/>` +
+      vals.map((v,i)=>{ const bh = Math.abs(v)/mx*(mid-2);
+        return `<rect x="${(i*bw+1).toFixed(1)}" width="${(bw-2).toFixed(1)}" y="${(v>=0?mid-bh:mid).toFixed(1)}" height="${bh.toFixed(1)}" fill="${v>=0?'var(--bull)':'var(--bear)'}"/>`; }).join('') + '</svg>';
+  }
+  function spark(a, w=70, h=20){
+    const mn=Math.min(...a), mx=Math.max(...a);
+    const pts=a.map((v,i)=>`${(i/(a.length-1)*w).toFixed(1)},${(h-1-(v-mn)/((mx-mn)||1)*(h-2)).toFixed(1)}`).join(' ');
+    const up=a[a.length-1]>=a[0];
+    return `<svg class="sp" viewBox="0 0 ${w} ${h}"><polyline fill="none" stroke="${up?'var(--bull)':'var(--bear)'}" stroke-width="1.4" points="${pts}"/></svg>`;
+  }
+
+  function marketCards(){
+    let h = '';
+    const V = M.vix;
+    h += `<div class="card"><h2>India VIX</h2>` + (V ? `
+      <div><span class="big">${fmt(V.value)}</span> <span class="${V.chg1d>0?'dn':'up'}">${V.chg1d>0?'+':''}${fmt(V.chg1d,1)}%</span>
+      <span class="badge ${V.regime}" style="margin-left:6px">${V.regime}</span></div>
+      <div class="row"><span>20-day average</span><span>${fmt(V.sma20)}</span></div>
+      <div class="row"><span>Percentile in last year</span><span>${V.pct_rank_1y}%</span></div>
+      ${spark(V.spark, 260, 40).replace('class="sp"','class="fl"')}` : `<span class="none">Unavailable</span>`) + `</div>`;
+
+    const O = M.options;
+    h += `<div class="card"><h2>Nifty options${O?` · expiry ${O.expiry}`:''}</h2>` + (O ? `
+      <div class="row"><span>PCR (this expiry)</span><span><b>${fmt(O.pcr_near)}</b> <span class="badge ${O.bias||'Balanced'}">${O.bias||'–'}</span></span></div>
+      <div class="row"><span>PCR (all fetched expiries)</span><span>${fmt(O.pcr_all)}</span></div>
+      <div class="row"><span>Support (max put OI)</span><span>${O.support??'–'}${O.support?` <span class="none">(${fmt((O.support/O.spot-1)*100,1)}%)</span>`:''}</span></div>
+      <div class="row"><span>Resistance (max call OI)</span><span>${O.resistance??'–'}${O.resistance?` <span class="none">(+${fmt((O.resistance/O.spot-1)*100,1)}%)</span>`:''}</span></div>
+      <div class="row"><span>Max pain</span><span>${O.max_pain??'–'}</span></div>
+      <div class="row"><span>ATM implied vol</span><span>${fmt(O.atm_iv,1)}</span></div>
+      <div class="row"><span>Today's OI change, put / call (lakh)</span><span><span class="up">${inr(O.put_oi_chg_lakh)}</span> / <span class="dn">${inr(O.call_oi_chg_lakh)}</span></span></div>
+      ${(M.pcr_hist&&M.pcr_hist.length>1)?`<div class="none" style="font-size:12px;margin-top:6px">PCR history (${M.pcr_hist.length} days)</div>${spark(M.pcr_hist.map(x=>x.pcr),260,40).replace('class="sp"','class="fl"')}`:''}`
+      : `<span class="none">Unavailable today (see notes above)</span>`) + `</div>`;
+
+    const F = M.flows;
+    h += `<div class="card"><h2>FII / DII net flows (₹ crore)${F?` · ${F.date}`:''}</h2>` + (F ? `
+      <div class="row"><span>FII today</span><b class="${sign(F.fii)}">${inr(F.fii)}</b></div>
+      <div class="row"><span>DII today</span><b class="${sign(F.dii)}">${inr(F.dii)}</b></div>
+      <div class="row"><span>FII last 5 / 20 sessions</span><span><span class="${sign(F.fii_5d)}">${inr(F.fii_5d)}</span> / <span class="${sign(F.fii_20d)}">${inr(F.fii_20d)}</span></span></div>
+      <div class="row"><span>DII last 5 / 20 sessions</span><span><span class="${sign(F.dii_5d)}">${inr(F.dii_5d)}</span> / <span class="${sign(F.dii_20d)}">${inr(F.dii_20d)}</span></span></div>
+      <div class="none" style="font-size:12px;margin-top:6px">FII, last ${F.recent.length} sessions</div>${bars(F.recent.map(x=>x.fii))}
+      <div class="none" style="font-size:12px">DII</div>${bars(F.recent.map(x=>x.dii))}
+      ${F.n_days<20?`<div class="none" style="font-size:12px;margin-top:4px">History so far: ${F.n_days} day(s). NSE only publishes the latest day, so 5/20-session sums fill in as the script runs daily.</div>`:''}`
+      : `<span class="none">Unavailable today (see notes above)</span>`) + `</div>`;
+    return h;
+  }
+
+  const EVENTS = [
+    ['20 DMA crossed above 50 DMA (≤5d)', s=>s.ma_20_50>0&&s.ma_20_50_days<=5, 'up'],
+    ['20 DMA crossed below 50 DMA (≤5d)', s=>s.ma_20_50<0&&s.ma_20_50_days<=5, 'dn'],
+    ['Golden cross: 50 above 200 DMA (≤10d)', s=>s.ma_50_200>0&&s.ma_50_200_days<=10, 'up'],
+    ['Death cross: 50 below 200 DMA (≤10d)', s=>s.ma_50_200<0&&s.ma_50_200_days<=10, 'dn'],
+    ['Supertrend turned up (≤5d)', s=>s.st_dir>0&&s.st_days<=5, 'up'],
+    ['Supertrend turned down (≤5d)', s=>s.st_dir<0&&s.st_days<=5, 'dn'],
+    ['20-day breakout', s=>s.breakout>0, 'up'],
+    ['20-day breakdown', s=>s.breakout<0, 'dn'],
+    ['Bullish RSI/MFI divergence', s=>s.rsi_div>0||s.mfi_div>0, 'up'],
+    ['Bearish RSI/MFI divergence', s=>s.rsi_div<0||s.mfi_div<0, 'dn'],
+  ];
+
+  function renderTabs(){
+    const label = k => k==='hourly' ? '1-Hour timing' : D.universes[k].name;
+    const count = k => k==='hourly' ? HD.stocks.length : D.universes[k].stocks.length;
+    $('#tabs').innerHTML = keys.map(k=>`<button data-k="${k}" class="${k===tab?'on':''}"><span>${label(k)}</span><span class="n">${count(k)}</span></button>`).join('');
+    document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
+      tab=b.dataset.k; if(!subsFor(tab).includes(sub)) sub='summary'; setHash();
+      if(tab!=='hourly'){
+        filter='All'; query=''; $('#q').value='';
+        document.querySelectorAll('#controls button').forEach(x=>x.classList.toggle('on', x.dataset.f==='All'));
+      }
+      renderAll();
+    });
+  }
+
+  function setHash(){ try{ history.replaceState(null,'','#'+tab+'/'+sub); }catch(e){ location.hash = tab+'/'+sub; } }
+  function renderSubtabs(){
+    $('#subtabs').innerHTML = subsFor(tab).map(k=>`<button data-s="${k}" class="${k===sub?'on':''}">${SUBS[k]}</button>`).join('');
+    document.querySelectorAll('#subtabs button').forEach(b=>b.onclick=()=>{ sub=b.dataset.s; setHash(); renderAll(); });
+  }
+
+  // ---------------------------------------------------------------- daily tabs
+  function renderTop(){
+    const u = D.universes[tab], S = u.stocks, I = u.index, B = u.breadth;
+    $('#meta').textContent = `${u.name} · as of ${D.asof} close · generated ${D.generated_at} · ${S.length} stocks · constituents: ${u.source}` +
+      (u.missing && u.missing.length ? ` · no data: ${u.missing.join(', ')}` : '');
+    let top = '';
+    if(I){
+      top += `<div class="card"><h2>${u.name} index</h2>
+        <div><span class="big">${fmt(I.close)}</span> <span class="${sign(I.chg1d)}">${I.chg1d>0?'+':''}${fmt(I.chg1d)}%</span></div>
+        <div style="margin:6px 0"><span class="badge ${I.label}">${I.label}</span> <span style="color:var(--muted)">score ${fmt(I.score)}</span> ${flags(I)}</div>
+        <div class="row"><span>Trend / Momentum / Volume</span><span>${fmt(I.trend)} / ${fmt(I.mom)} / ${fmt(I.volscore)}</span></div>
+        <div class="row"><span>20 / 50 / 200 DMA</span><span>${fmt(I.sma20,0)} / ${fmt(I.sma50,0)} / ${fmt(I.sma200,0)}</span></div>
+        <div class="row"><span>20 DMA vs 50 DMA</span><span>${I.ma_20_50>0?'Above':'Below'} · ${mst(I.ma_20_50,I.ma_20_50_days)}</span></div>
+        <div class="row"><span>50 DMA vs 200 DMA</span><span>${I.ma_50_200>0?'Above':'Below'} · ${mst(I.ma_50_200,I.ma_50_200_days)}</span></div>
+        <div class="row"><span>Supertrend</span><span class="${I.st_dir>0?'up':'dn'}">${I.st_dir>0?'Up':'Down'} · ${I.st_days}d · line ${fmt(I.st_line,0)}</span></div>
+        <div class="row"><span>ADX (+DI / −DI)</span><span>${fmt(I.adx,1)} (${fmt(I.pdi,1)} / ${fmt(I.mdi,1)})</span></div>
+        <div class="row"><span>RSI / MFI</span><span>${fmt(I.rsi,1)} / ${fmt(I.mfi,1)}</span></div>
+        <div class="row"><span>From 52w high</span><span>${fmt(I.from_hi52,1)}%</span></div></div>`;
+    } else {
+      top += `<div class="card"><h2>${u.name} index</h2><span class="none">Index data unavailable from Yahoo today. The stock table below is unaffected.</span></div>`;
+    }
+    if(B && B.n){
+      const bar = (lbl,v)=>`<div class="blabel"><span>${lbl}</span><b>${fmt(v,0)}%</b></div><div class="bar"><i style="width:${v}%"></i></div>`;
+      const tot = B.bullish+B.neutral+B.bearish || 1;
+      const a2050 = S.filter(s=>s.ma_20_50>0).length, g = S.filter(s=>s.ma_50_200>0).length;
+      top += `<div class="card"><h2>Breadth (${B.n} stocks)</h2>
+        ${bar('Above 50 DMA',B.above50)}${bar('Above 200 DMA',B.above200)}${bar('Supertrend up',B.st_up)}${bar('ADX ≥ 25 (trending)',B.adx_trending)}
+        ${bar('20 DMA above 50 DMA',a2050/B.n*100)}${bar('50 DMA above 200 DMA',g/B.n*100)}</div>
+        <div class="card"><h2>Trend labels</h2>
+        <div class="split"><i style="width:${B.bullish/tot*100}%;background:var(--bull)"></i><i style="width:${B.neutral/tot*100}%;background:var(--neu)"></i><i style="width:${B.bearish/tot*100}%;background:var(--bear)"></i></div>
+        <div class="row"><span>Bullish</span><b class="up">${B.bullish}</b></div>
+        <div class="row"><span>Neutral</span><b>${B.neutral}</b></div>
+        <div class="row"><span>Bearish</span><b class="dn">${B.bearish}</b></div></div>`;
+    }
+    if(tab===keys[0]) top += marketCards();
+    else top += `<div class="card"><h2>Market context</h2><span class="none">India VIX, Nifty options (PCR, OI) and FII/DII flows are market-wide and shown on the ${D.universes[keys[0]].name} tab.</span></div>`;
+
+    $('#top').innerHTML = top;
+    let ev = `<div class="card wide"><h2>What changed recently · ${u.name}</h2>` + EVENTS.map(([t,f,c])=>{
+      const names = S.filter(f).map(s=>s.symbol);
+      return `<div class="ev"><span class="t ${c}">${t}</span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
+    }).join('') + `</div>`;
+    $('#events').innerHTML = ev;
+  }
+
+  const cols = [
+    ['symbol','Symbol',s=>`<b>${s.symbol}</b>`,'',''],
+    ['close','Close',s=>fmt(s.close),'',''],
+    ['chg1d','1d %',s=>`<span class="${sign(s.chg1d)}">${s.chg1d>0?'+':''}${fmt(s.chg1d)}</span>`,'',''],
+    ['score','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
+    ['sig_rank','Signal',s=>sigBadge(s),'c','One combined call from the daily trend, the daily exhaustion checks and the hourly setup. Hover a badge for the reason'],
+    ['score','Score',s=>fmt(s.score),'','Overall score = 50% T + 30% M + 20% V'],
+    ['trend','T',s=>fmt(s.trend,1),'','Trend: DMAs, supertrend, ADX'],
+    ['mom','M',s=>fmt(s.mom,1),'','Momentum: RSI and MFI'],
+    ['volscore','V',s=>fmt(s.volscore,1),'','Volume: OBV and volume-confirmed moves'],
+    ['ma_20_50','20/50',s=>mst(s.ma_20_50,s.ma_20_50_days),'','▲ 20 DMA above 50 DMA; days since last cross'],
+    ['ma_50_200','50/200',s=>mst(s.ma_50_200,s.ma_50_200_days),'','▲ 50 DMA above 200 DMA; days since last cross'],
+    ['st_days','Supertrend',s=>`<span class="${s.st_dir>0?'up':'dn'}">${s.st_dir>0?'▲':'▼'} ${s.st_days}d</span>`,'','Direction and days since last flip'],
+    ['adx','ADX',s=>fmt(s.adx,1),'','Trend strength; 25+ = trending'],
+    ['rsi','RSI',s=>fmt(s.rsi,1),'',''],
+    ['mfi','MFI',s=>fmt(s.mfi,1),'','Money Flow Index (volume-weighted RSI)'],
+    ['fisher','Fisher',s=>s.fisher==null?'–':`<span class="${s.fisher_dir>0?'up':'dn'}">${fmt(s.fisher)} ${s.fisher_dir>0?'▲':'▼'}</span>`,'','Fisher transform; ▲ above its trigger (turning up), ▼ below (turning down)'],
+    ['exh','Exh',s=>s.exh?`<span class="${s.exh_side==='down'?'up':'dn'}" title="${esc((s.exh_why||[]).join('; '))}">${s.exh}</span>`:'<span class="none">0</span>','','Exhaustion flags (0 to 3). Bullish or Neutral stock: signs the up-move is tiring (red). Bearish stock: signs the down-move is tiring (green). Hover a number for details'],
+    ['vol_ratio','Vol ×avg',s=>fmt(s.vol_ratio),'','Today\'s volume vs 20-day average'],
+    ['vs200','vs 200DMA %',s=>`<span class="${sign(s.vs200)}">${fmt(s.vs200,1)}</span>`,'',''],
+    ['from_hi52','From 52wH %',s=>fmt(s.from_hi52,1),'',''],
+    ['rs_rank','RS rank',s=>s.rs_rank==null?'–':`<span class="${s.rs_rank>=80?'up':s.rs_rank<=20?'dn':''}">${s.rs_rank}</span>`,'','3-month return vs the index, ranked 0–100 within this tab'],
+    ['atr_pct','ATR %',s=>fmt(s.atr_pct),'','Average daily range as % of price'],
+    ['st_dist','To ST %',s=>fmt(s.st_dist,1),'','Price minus supertrend line, as % of price'],
+    [null,'60d',s=>spark(s.spark),'',''],
+    [null,'Flags',s=>flags(s),'c',''],
+  ];
+  function renderTable(){
+    const S = D.universes[tab].stocks;
+    let rows = S.filter(s =>
+      (filter==='All' || (filter==='Flags' ? hasFlags(s) : s.label===filter)) &&
+      s.symbol.toLowerCase().includes(query));
+    rows.sort((a,b)=>{
+      const x=a[sortKey], y=b[sortKey];
+      if(typeof x==='string') return sortDir*x.localeCompare(y);
+      return sortDir*((x??-1e9)-(y??-1e9));
+    });
+    $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>`<th data-k="${c[0]||''}" title="${c[4]}">${c[1]}${(c[0]===sortKey&&c[1]!=='Trend')?(sortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr></thead><tbody>'+
+      rows.map(s=>'<tr>'+cols.map(c=>`<td class="${c[3]}">${c[2](s)}</td>`).join('')+'</tr>').join('')+'</tbody>';
+    document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{
+      const k=th.dataset.k; if(!k) return;
+      if(sortKey===k) sortDir*=-1; else {sortKey=k; sortDir=(k==='symbol')?1:-1;}
+      renderTable();
+    });
+  }
+
+  // ---------------------------------------------------------------- 1-hour tab
+  const SETUP_ORDER = ['Re-entry trigger','Pullback','Early warning','Extended','Trend intact','Hourly weak','Bounce in downtrend','Downtrend: avoid','No daily trend'];
+  const SETUP_CLS = {'Re-entry trigger':'Bullish','Trend intact':'Bullish','Pullback':'Neutral','Extended':'Neutral',
+    'Early warning':'Bearish','Hourly weak':'Bearish','Bounce in downtrend':'Neutral','Downtrend: avoid':'Bearish','No daily trend':'Neutral'};
+  const STATE_CLS = {Up:'Bullish', Down:'Bearish', Mixed:'Neutral'};
+  const setupRank = s => { const i = SETUP_ORDER.indexOf(s.setup); return i<0 ? 99 : i; };
+  const uniName = k => D.universes[k] ? D.universes[k].name : k;
+
+  function renderHourlyControls(){
+    const total = HD.stocks.length;
+    $('#hcontrols').innerHTML =
+      `<button data-u="All" class="on">All ${total}</button>` +
+      uniKeys.map(k=>`<button data-u="${k}">${esc(uniName(k))} ${HD.stocks.filter(s=>s.universe===k).length}</button>`).join('') +
+      `<span class="sep"></span><select id="hsig"><option value="All">All signals</option>` + SIGNALS.map(s=>`<option>${s}</option>`).join('') +
+      `</select><select id="hsetup"><option value="All">All setups</option>` +
+      SETUP_ORDER.map(s=>`<option>${s}</option>`).join('') + `</select>` +
+      `<input id="hq" placeholder="Search symbol" size="14">`;
+    document.querySelectorAll('#hcontrols button').forEach(b=>b.onclick=()=>{
+      document.querySelectorAll('#hcontrols button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on'); hUni=b.dataset.u; renderHourlyTop(); renderHourlyTable();
+    });
+    $('#hsig').onchange = e=>{ hSig=e.target.value; renderHourlyTable(); };
+    $('#hsetup').onchange = e=>{ hSetup=e.target.value; renderHourlyTable(); };
+    $('#hq').oninput = e=>{ hq=e.target.value.trim().toLowerCase(); renderHourlyTable(); };
+    const p = HD.params || {}, dp = D.params || {};
+    $('#hlegend').innerHTML = [
+      `<div><b>Signal</b> is the one-line call per stock. It combines the daily trend label, the daily exhaustion checks and the hourly setup. Where they disagree, the daily exhaustion checks win: an hourly re-entry inside an exhausted daily move is not a buy.</div>`,
+      `<div><b>Exhaustion checks</b> (daily, 0 to 3 flags). Bullish or Neutral stock, a tiring up-move: RSI peaked at ${dp.rsi_hot}+ in the last ${dp.rsi_look} sessions and is now ${dp.rsi_move}+ points lower; Fisher (${dp.fisher_len}) turned down after peaking at ${dp.fisher_hi}+; ADX at ${dp.adx_mature}+ and no longer rising.</div>`,
+      `<div><b>Exhaustion on a Bearish stock</b>, a tiring down-move (a possible bottom): RSI fell to ${dp.rsi_cold} or lower and is now ${dp.rsi_move}+ points higher; Fisher turned up after a low of −${dp.fisher_hi} or lower; ADX at ${dp.adx_mature}+ and no longer rising. Two or more flags = exhausted on either side.</div>`,
+      `<div><b>BUY</b>: daily Bullish, 0 flags, hourly Re-entry trigger. <b>↺ BUY (early reversal)</b>: daily Bearish with 2+ flags, hourly trend Up and price back above the daily 20 DMA. Counter-trend, higher risk.</div>`,
+      `<div><b>WATCH</b>: daily Bullish, 0 flags, hourly still in a Pullback; or <b>↺</b> daily Bearish with 2+ flags but the turn is not confirmed yet (a base may be forming).</div>`,
+      `<div><b>HOLD</b>: daily Bullish, no fresh entry signal (includes a single flag). <b>WAIT</b>: no daily trend, hourly trend down, or Bullish with 2+ flags.</div>`,
+      `<div><b>REDUCE</b>: daily Bullish with 2+ flags and the hourly trend turning down. <b>AVOID</b>: daily Bearish with fewer than 2 flags. There is no sell or short signal.</div>`,
+      `<div><b>Setup</b> combines the daily trend label (Nifty 50 / Next 50 tabs) with the hourly state.</div>`,
+      `<div><b>Re-entry trigger</b>: daily Bullish and the hourly supertrend turned up within the last ${p.fresh} bars (about one session).</div>`,
+      `<div><b>Pullback</b>: daily Bullish, hourly supertrend still up, price below the hourly ${p.ema_fast} EMA and hourly RSI under ${p.pull_rsi}. A dip inside an uptrend to watch for a trigger.</div>`,
+      `<div><b>Early warning</b>: daily Bullish but the hourly supertrend turned down within the last ${p.fresh} bars. Review the position.</div>`,
+      `<div><b>Extended</b>: daily Bullish, hourly up, hourly RSI at or above ${p.hot_rsi}. Stretched in the short run.</div>`,
+      `<div><b>Trend intact</b>: daily Bullish and hourly up, none of the above. <b>Hourly weak</b>: daily Bullish, but the hourly supertrend has been down for a while.</div>`,
+      `<div><b>Bounce in downtrend</b>: daily Bearish, hourly supertrend freshly up. <b>Downtrend: avoid</b>: daily Bearish otherwise. <b>No daily trend</b>: daily Neutral.</div>`,
+      `<div><b>1H trend</b>: Up = hourly supertrend up and price above the hourly ${p.ema_slow} EMA; Down = both down; Mixed otherwise.</div>`,
+      `<div><b>1H supertrend</b>: direction and number of hourly bars since the last flip. <b>vs EMA %</b>: price distance from the hourly ${p.ema_fast} / ${p.ema_slow} EMA.</div>`,
+      `<div><b>RSI, MFI, ADX, ATR %</b> are the same indicators as the daily tabs, on hourly bars.</div>`,
+    ].join('');
+  }
+
+  function renderHourlyTop(){
+    const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
+    $('#meta').textContent = `1-Hour timing · last completed bar started ${HD.last_bar} IST · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
+      (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
+    let top = '';
+    Object.keys(HD.indices).forEach(k=>{
+      const I = HD.indices[k];
+      top += `<div class="card"><h2>${esc(I.name)} · hourly</h2>
+        <div><span class="big">${fmt(I.close)}</span> <span class="badge ${STATE_CLS[I.state]}" style="margin-left:6px">1H ${I.state}</span></div>
+        <div style="margin:6px 0"><span class="none">Daily:</span> <span class="badge ${I.daily_label}">${I.daily_label}</span> <span class="none">Setup:</span> <span class="badge ${SETUP_CLS[I.setup]||'Neutral'}">${I.setup}</span>${I.signal?` <span class="none">Signal:</span> ${sigBadge(I)}`:''}</div>
+        ${I.why?`<div class="none" style="font-size:12px;margin-bottom:6px">${esc(I.why)}</div>`:''}
+        <div class="row"><span>1H supertrend</span><span class="${I.st_dir>0?'up':'dn'}">${I.st_dir>0?'▲ Up':'▼ Down'} · ${I.st_bars} bars</span></div>
+        <div class="row"><span>vs 1H ${HD.params.ema_fast} / ${HD.params.ema_slow} EMA</span><span><span class="${sign(I.dist_ema20)}">${fmt(I.dist_ema20)}%</span> / <span class="${sign(I.dist_ema50)}">${fmt(I.dist_ema50)}%</span></span></div>
+        <div class="row"><span>RSI / MFI</span><span>${fmt(I.rsi,1)} / ${fmt(I.mfi,1)}</span></div>
+        <div class="row"><span>ADX</span><span>${fmt(I.adx,1)}</span></div>
+        ${spark(I.spark,260,40).replace('class="sp"','class="fl"')}</div>`;
+    });
+    const where = hUni==='All' ? '' : ' · '+esc(uniName(hUni));
+    top += `<div class="card wide"><h2>Signals right now${where}</h2>` + ['BUY','WATCH','REDUCE'].map(g=>{
+      const names = rows.filter(s=>s.signal===g).sort((a,b)=>b.daily_score-a.daily_score).map(s=>s.symbol + (s.daily_label==='Bearish' ? ' ↺' : ''));
+      return `<div class="ev"><span class="t"><span class="sig sig-${g}">${g}</span> <span class="none">${names.length}</span></span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
+    }).join('') + `<div class="ev"><span class="t none">HOLD · WAIT · AVOID</span><span class="s none">${['HOLD','WAIT','AVOID'].map(g=>rows.filter(s=>s.signal===g).length).join(' · ')} stocks. Use the signal filter below to list them.</span></div>` +
+      (rows.some(s=>s.daily_label==='Bearish' && (s.signal==='BUY'||s.signal==='WATCH')) ? `<div class="ev"><span class="t none">↺</span><span class="s none">Counter-trend bottoming setup: the daily trend is still Bearish and the down-move looks exhausted. Higher risk than the others.</span></div>` : '') + `</div>`;
+    const groups = ['Re-entry trigger','Pullback','Early warning','Extended','Bounce in downtrend'];
+    top += `<div class="card wide"><h2>Hourly setups (before the daily exhaustion check)${where}</h2>` + groups.map(g=>{
+      const names = rows.filter(s=>s.setup===g).sort((a,b)=>b.daily_score-a.daily_score).map(s=>s.symbol);
+      return `<div class="ev"><span class="t"><span class="badge ${SETUP_CLS[g]}">${g}</span> <span class="none">${names.length}</span></span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
+    }).join('') + `</div>`;
+    $('#top').innerHTML = top;
+  }
+
+  const hcols = [
+    ['symbol','Symbol',s=>`<b>${s.symbol}</b>`,'',''],
+    ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
+    ['sig_rank','Signal',s=>sigBadge(s),'c','One combined call from the daily trend, the daily exhaustion checks and the hourly setup'],
+    [null,'Why',s=>esc(s.why||''),'why','Reason for the signal'],
+    ['daily_score','Daily',s=>`<span class="badge ${s.daily_label}">${s.daily_label}</span>`,'c','Daily trend label from the Nifty 50 / Next 50 tabs; sorts by daily score'],
+    ['setup','Setup',s=>`<span class="badge ${SETUP_CLS[s.setup]||'Neutral'}">${s.setup}</span>`,'c','Daily trend combined with the hourly state; see the legend below'],
+    ['state','1H trend',s=>`<span class="badge ${STATE_CLS[s.state]}">${s.state}</span>`,'c','Up = hourly supertrend up and price above the 1H 50 EMA'],
+    ['st_bars','1H supertrend',s=>`<span class="${s.st_dir>0?'up':'dn'}">${s.st_dir>0?'▲':'▼'} ${s.st_bars} bars</span>`,'','Direction and hourly bars since the last flip'],
+    ['close','1H close',s=>fmt(s.close),'','Last completed hourly close'],
+    ['dist_ema20','vs 20 EMA %',s=>`<span class="${sign(s.dist_ema20)}">${fmt(s.dist_ema20)}</span>`,'','Price distance from the hourly 20 EMA'],
+    ['dist_ema50','vs 50 EMA %',s=>`<span class="${sign(s.dist_ema50)}">${fmt(s.dist_ema50)}</span>`,'','Price distance from the hourly 50 EMA'],
+    ['rsi','RSI',s=>fmt(s.rsi,1),'','Hourly RSI'],
+    ['mfi','MFI',s=>fmt(s.mfi,1),'','Hourly MFI'],
+    ['adx','ADX',s=>fmt(s.adx,1),'','Hourly ADX'],
+    ['atr_pct','ATR %',s=>fmt(s.atr_pct),'','Average hourly range as % of price'],
+    ['rs_rank','RS rank',s=>s.rs_rank==null?'–':`<span class="${s.rs_rank>=80?'up':s.rs_rank<=20?'dn':''}">${s.rs_rank}</span>`,'','Daily 3-month relative strength rank (from the daily tab)'],
+    ['d_rsi','Daily RSI',s=>fmt(s.d_rsi,1),'','Daily RSI, for context'],
+    ['d_adx','Daily ADX',s=>fmt(s.d_adx,1),'','Daily ADX, for context'],
+    ['d_fisher_dir','Daily Fisher',s=>s.d_fisher_dir==null?'–':`<span class="${s.d_fisher_dir>0?'up':'dn'}">${s.d_fisher_dir>0?'▲ up':'▼ down'}</span>`,'','Daily Fisher transform direction'],
+    ['exh','Exh',s=>s.exh?`<span class="${s.exh_side==='down'?'up':'dn'}">${s.exh}</span>`:'<span class="none">0</span>','','Daily exhaustion flags (0 to 3): red = up-move tiring, green = down-move tiring (Bearish stock)'],
+    [null,'60 bars',s=>spark(s.spark),'',''],
+  ];
+  function renderHourlyTable(){
+    let rows = HD.stocks.filter(s =>
+      (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) &&
+      s.symbol.toLowerCase().includes(hq));
+    rows.sort((a,b)=>{
+      if(hSortKey==='setup' || hSortKey==='sig_rank'){
+        const rk = hSortKey==='setup' ? setupRank : sigRank;
+        const d = hSortDir*(rk(a)-rk(b)); return d || (b.daily_score-a.daily_score);
+      }
+      const x=a[hSortKey], y=b[hSortKey];
+      if(typeof x==='string') return hSortDir*x.localeCompare(y);
+      return hSortDir*((x??-1e9)-(y??-1e9));
+    });
+    $('#htbl').innerHTML = '<thead><tr>'+hcols.map(c=>`<th data-k="${c[0]||''}" title="${c[4]}">${c[1]}${c[0]===hSortKey?(hSortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr></thead><tbody>'+
+      (rows.length ? rows.map(s=>'<tr>'+hcols.map(c=>`<td class="${c[3]}">${c[2](s)}</td>`).join('')+'</tr>').join('')
+                   : `<tr><td colspan="${hcols.length}" class="none" style="text-align:center;padding:18px">No stocks match this filter.</td></tr>`) + '</tbody>';
+    document.querySelectorAll('#htbl th').forEach(th=>th.onclick=()=>{
+      const k=th.dataset.k; if(!k) return;
+      if(hSortKey===k) hSortDir*=-1; else {hSortKey=k; hSortDir=['symbol','universe','state','setup','sig_rank'].includes(k)?1:-1;}
+      renderHourlyTable();
+    });
+  }
+
+  function renderAll(){
+    const h = tab==='hourly';
+    $('#daily-view').hidden = h; $('#hourly-view').hidden = !h;
+    $('#daily-legend').hidden = h; $('#hourly-legend').hidden = !h;
+    ['summary','events','stocks','legend'].forEach(k=>{ $('#pane-'+k).hidden = k!==sub; });
+    renderTabs(); renderSubtabs();
+    if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); }
+  }
+
+  document.querySelectorAll('#controls button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#controls button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on'); filter=b.dataset.f; renderTable();
+  });
+  $('#q').oninput = e=>{ query=e.target.value.trim().toLowerCase(); renderTable(); };
+  Object.values(D.universes).forEach(u=>u.stocks.forEach(s=>{ s.sig_rank = sigRank(s); }));
+  if(HD) HD.stocks.forEach(s=>{ s.sig_rank = sigRank(s); });
+  if(HD) renderHourlyControls();
+  renderAll();
+})();
+</script>
+</body>
+</html>

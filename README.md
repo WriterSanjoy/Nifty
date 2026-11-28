@@ -1,2 +1,301 @@
-# Nifty
-This is a Dashboard of Nifty50 and Nifty Next50
+# Nifty Trend Dashboard
+
+A static dashboard that reads daily (end-of-day) prices for the Nifty 50 and Nifty Next 50 stocks and their indices (one tab each), computes trend, momentum and volume indicators, adds market context (India VIX, Nifty options, FII/DII flows), and adds a third tab of 1-hour entry-timing setups. Every stock gets one combined **Signal** (BUY, WATCH, HOLD, WAIT, REDUCE or AVOID) with a plain-language reason. Everything is shown on one page.
+
+It is for **your own decision support**, not a trade signal or investment advice. Nothing here has been backtested yet.
+
+This guide is also available from the dashboard: click **Guide & signal logic ↗** at the top right of the page. It opens this README as a readable page in a new tab (`guide.html`, regenerated from this file every time `build_data.py` runs).
+
+## Signal reference (all the logic in one place)
+
+Every stock gets one Signal. It is built from three layers, then a fixed decision order (first match wins).
+
+1. **Daily trend label** (Bullish, Neutral or Bearish): is the stock in an uptrend or a downtrend? (See "How the score works" below.)
+2. **Daily exhaustion checks** (0 to 3 flags): has the move already run its course? For a Bullish or Neutral stock the checks look for a tiring **up-move** (a possible top). For a Bearish stock they look for a tiring **down-move** (a possible bottom).
+3. **Hourly setup** (from completed 1-hour bars): is there a good time to act inside the daily trend?
+
+Where the layers disagree, the **daily exhaustion checks win**: an hourly re-entry inside an exhausted daily up-move is not treated as a buy.
+
+### The six signals at a glance
+
+| Signal | In plain words |
+|---|---|
+| **BUY** | Daily uptrend, move not tired, and the hourly has just turned up. Also, marked **↺**, an early reversal off a bottom (see below) |
+| **WATCH** | A setup is forming but not confirmed: a dip inside an uptrend, or (**↺**) a downtrend that looks exhausted |
+| **HOLD** | In an uptrend with no fresh entry signal. Nothing to add; nothing alarming |
+| **WAIT** | No clear daily trend, hourly trend down, or the up-move looks mature. Avoid a fresh entry |
+| **REDUCE** | The up-move looks exhausted and the hourly trend is also turning down. If you hold it, review the position |
+| **AVOID** | Daily downtrend with no sign yet that it is exhausted |
+
+**↺** marks a counter-trend bottoming setup: the daily trend is still Bearish. These are higher risk than the others. There is **no sell or short signal**; REDUCE is the closest to an exit warning.
+
+### Decision order (first match wins)
+
+**Stocks with a Bearish daily label**
+
+1. 2 or more down-move exhaustion flags, **and** the hourly trend is Up, **and** price is above the daily 20 DMA → **BUY** (↺ early reversal)
+2. 2 or more down-move exhaustion flags (turn not yet confirmed) → **WATCH** (↺)
+3. Fewer than 2 flags → **AVOID** (a single flag is mentioned in the reason)
+
+**Stocks with a Neutral daily label**
+
+4. Always → **WAIT** ("no clear daily trend")
+
+**Stocks with a Bullish daily label**
+
+5. 2 or more up-move exhaustion flags **and** the hourly setup is Early warning or Hourly weak → **REDUCE**
+6. 2 or more up-move exhaustion flags otherwise → **WAIT** (up-move looks mature; avoid a fresh entry, and if you hold it consider tightening the stop)
+7. The hourly setup is Early warning or Hourly weak (fewer than 2 flags) → **WAIT** (wait for the hourly to turn up)
+8. 0 flags and the hourly setup is Re-entry trigger → **BUY**
+9. 0 flags and the hourly setup is Pullback → **WATCH**
+10. Anything else (Trend intact, Extended, or one exhaustion flag) → **HOLD**
+
+### Layer 1: daily trend label
+
+The label comes from the score: **Score = 0.5 × T + 0.3 × M + 0.2 × V**. At +0.35 or above it is Bullish, at −0.35 or below Bearish, otherwise Neutral. T (trend), M (momentum) and V (volume) are defined in "How the score works" further down.
+
+### Layer 2: exhaustion checks
+
+Each check is a flag. The count (0 to 3) is shown in the **Exh** column. Only the side that matches the stock's daily label is counted and shown: red numbers = up-move tiring, green numbers = down-move tiring.
+
+| Check | Tiring up-move (Bullish or Neutral stock) | Tiring down-move (Bearish stock) |
+|---|---|---|
+| **RSI** (daily, 14) | RSI peaked at **75 or more** within the last 10 sessions and is now at least **6 points lower** | RSI fell to **25 or lower** within the last 10 sessions and is now at least **6 points higher** |
+| **Fisher** (daily, length 9; trigger = previous bar) | Fisher is **below its trigger** (it has turned down) after peaking at **+2.0 or more** within the last 10 sessions | Fisher is **above its trigger** (it has turned up) after a low of **−2.0 or lower** within the last 10 sessions |
+| **ADX** (daily, 14) | ADX is **40 or more and no longer rising** (not above its value 3 sessions ago). Same check on both sides: a very mature trend, in either direction | Same |
+
+Two or more flags means the move looks exhausted. The RSI/MFI divergence flag is deliberately **not** counted: on random price paths it fired on about 45% of uptrends, which is too noisy to drive a signal. It is still shown as an ordinary flag.
+
+### Layer 3: hourly state and setups
+
+**Hourly state** is computed on completed hourly bars: EMA 20 and 50, supertrend (10, 3), RSI, MFI, ADX and ATR.
+- **1H trend** = Up if the hourly supertrend is up and price is above the hourly 50 EMA; Down if both are down; Mixed otherwise.
+- "Fresh" means the hourly supertrend flipped within the last 6 bars (about one trading session).
+
+**Setups** (daily label × hourly state; the rules are in `classify_setup()`):
+
+| Setup | Rule |
+|---|---|
+| Re-entry trigger | Daily Bullish, hourly supertrend turned up within the last 6 bars |
+| Pullback | Daily Bullish, hourly supertrend still up, price below the hourly 20 EMA and hourly RSI below 50. A dip inside an uptrend |
+| Early warning | Daily Bullish, hourly supertrend turned down within the last 6 bars |
+| Extended | Daily Bullish, hourly up, hourly RSI at 72 or above. Stretched in the short run |
+| Trend intact | Daily Bullish, hourly up, none of the above |
+| Hourly weak | Daily Bullish, but the hourly supertrend has been down for a while |
+| Bounce in downtrend | Daily Bearish, hourly supertrend freshly up |
+| Downtrend: avoid | Daily Bearish otherwise |
+| No daily trend | Daily Neutral |
+
+The final Signal uses the setup name for Bullish stocks. For Bearish stocks it uses the 1H trend (Up) and price vs the daily 20 DMA instead, so a bounce that is a few bars old can still confirm.
+
+### Worked examples
+
+| Situation | Signal |
+|---|---|
+| Daily Bullish, daily RSI came down from 78, Fisher turned down, ADX 40 and flat; hourly says Re-entry trigger | **WAIT**. Three flags: the up-move looks mature, so the hourly re-entry is not treated as a buy |
+| Daily Bullish, no flags, hourly dipping under its 20 EMA with RSI under 50 | **WATCH**. If the hourly then turns up it becomes **BUY** |
+| Daily Bullish, 2 flags, and the hourly supertrend just turned down | **REDUCE** |
+| Daily Bearish, RSI bounced from 22, Fisher turned up from −2.4; hourly still down | **WATCH** ↺ (a base may be forming; wait for the turn) |
+| Same stock a few sessions later: hourly trend Up and price back above the daily 20 DMA | **BUY** ↺ (early reversal, against the daily trend, higher risk) |
+| Daily Bearish, still falling, no flags | **AVOID** |
+
+### What the Signal does not do
+
+- **No sell or short signals.** The bearish side only ever moves AVOID, then WATCH, then BUY (early).
+- **A Neutral stock is always WAIT.** A stock coming off a bottom usually passes through Neutral and shows WAIT until the daily label turns Bullish.
+- **VIX, PCR and FII/DII flows are not part of the Signal.** They are context cards only.
+- **Not backtested.** The thresholds are rules of thumb (see below).
+- **As fresh as your last run** of the script, using completed daily and hourly bars only.
+
+### How the defaults were chosen
+
+As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about **13%** of those that ended **Bullish** showed 2 or more flags; on paths with a mild downward drift, about **8%** of those that ended **Bearish** did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `build_data.py` | Fetches data, computes all indicators and signals, writes `data.json`, `data.js`, `history.json`, and `guide.html` (from this README) |
+| `index.html` | The dashboard. Reads `data.js` (works when opened straight from disk) |
+| `vercel.json` | Vercel setting: always serve the latest data files (no stale cache) |
+| `.gitignore` | Keeps Python cache files out of the repo |
+| `README.md` | This document |
+| `guide.html` | Generated from `README.md`. Opened by the "Guide & signal logic ↗" link on the dashboard |
+| `.github/workflows/refresh.yml` | Runs `build_data.py` every weekday at 4:35 PM IST and commits the new data |
+| `data.json`, `data.js` | Generated output (same content; `data.js` lets the page open without a server) |
+| `history.json` | Generated. Daily PCR and FII/DII values, because NSE only publishes the latest day |
+
+## Run it
+
+**Locally**
+
+```
+pip install yfinance pandas numpy requests markdown
+python build_data.py
+```
+
+Then open `index.html`. The `markdown` package is only used to turn this README into `guide.html`; without it the guide still works but shows the README as plain text. Keep `README.md` in the same folder as `build_data.py`.
+
+**On GitHub (automatic daily refresh)**
+
+1. Put all the files in a repo, with the workflow at `.github/workflows/refresh.yml`.
+2. In the repo go to Settings, then Actions, then General, and set Workflow permissions to "Read and write".
+3. Run the workflow once by hand from the Actions tab (it has a manual trigger), then check that `data.js` and `guide.html` were committed.
+4. Put it on the web (see "Publish as a website" below). Vercel and GitHub Pages both republish when the data files change.
+
+**Publish as a website (Vercel)**
+
+1. The repo root should contain `index.html`, `guide.html`, `data.js`, `data.json`, `history.json`, `vercel.json`, `build_data.py`, `README.md` and `.github/workflows/refresh.yml`.
+2. On vercel.com choose Add New, then Project, import the GitHub repo, and keep the defaults: Framework Preset "Other", no build command, no output directory. Deploy.
+3. From then on the daily GitHub Action commits fresh data and Vercel redeploys within a minute.
+4. The site is public to anyone with the link. It holds only public market data and your indicator settings, but do not add personal holdings to this repo.
+
+NSE's endpoints are unofficial and sometimes block cloud servers such as GitHub Actions. If the PCR or FII/DII cards show "unavailable", run `build_data.py` on your own PC on a daily schedule (Windows Task Scheduler or cron) and push the output files.
+
+## Data sources
+
+| Data | Source | Notes |
+|---|---|---|
+| Stock and index daily OHLCV | Yahoo Finance via `yfinance` (tickers like `RELIANCE.NS`, index `^NSEI`) | Free. Prices are adjusted. Swap `fetch_prices()` to use Dhan later |
+| Index volume | `NIFTYBEES.NS` (Nifty 50 ETF), `JUNIORBEES.NS` (Next 50 ETF) | Yahoo's index volume is unreliable, so the ETF's volume stands in |
+| Next 50 index | Yahoo `^NSMIDCP` | If Yahoo doesn't return it, the Next 50 index card is skipped and RS rank uses the Nifty 50 as benchmark |
+| Constituent lists | NSE's published CSVs (`niftyindices.com/IndexConstituent/...`) | Fetched on every run so reconstitutions are picked up. Falls back to the built-in lists if the download fails |
+| Hourly OHLCV (1-Hour tab) | Yahoo Finance via `yfinance`, `interval="1h"`, last 6 months | Free. Yahoo allows hourly history for the last 730 days. Swap `fetch_hourly()` to use Dhan's intraday API (60-minute candles, up to 5 years back) later. Dhan's Data API subscription is ₹499 + taxes a month; confirm with Dhan whether historical candles need it |
+| India VIX | Yahoo (`^INDIAVIX`) | |
+| Option chain (PCR, OI, max pain) | NSE website API, `option-chain-indices?symbol=NIFTY` | Unofficial, may block cloud IPs |
+| FII / DII flows | NSE website API, `fiidiiTradeReact` | Latest day only; history builds in `history.json` |
+
+**Stock lists.** Each run first tries NSE's own constituent CSV for each index. If that fails, it uses the built-in `NIFTY50` and `NEXT50` lists at the top of `build_data.py` (the Next 50 list is as of 30 Mar 2026). The run prints which source was used, and the dashboard shows it under the title. NSE reconstitutes both indices twice a year, so if you see "built-in list", check it against NSE's current list. The Yahoo ticker is the NSE symbol plus `.NS`. Symbols Yahoo doesn't recognise are listed as "no data" on the page.
+
+**Completed candles only.** Yahoo returns today's half-finished candle while the market is open. The script drops today's daily candle until 15:45 IST, and drops any hourly bar that hasn't finished (the last bar of the session ends at 15:30). So the "as of" date and every indicator always refer to completed data. If the latest daily candle is older than the last session that should be final, the page shows a warning (Yahoo sometimes lags by a day; on a market holiday the warning can be ignored).
+
+## Tabs
+
+The page has a menu down the left side (Nifty 50, Nifty Next 50, 1-Hour timing). Inside each, a row of sub-tabs along the top:
+
+- **Summary**: index card, breadth, trend labels, and (Nifty 50 only) the market context cards: India VIX, Nifty options and FII/DII, which are market-wide.
+- **What changed recently** (daily tabs only): MA crosses, supertrend flips, breakouts and divergences.
+- **Stocks**: the filters and the stock table.
+- **Legends**: how to read the columns. The full signal rules are behind the "Guide & signal logic ↗" link.
+
+The Nifty Next 50 tab has no market context cards. Breadth, labels, RS rank and "what changed" are all calculated within that tab's own 50 stocks, and RS rank is measured against that tab's own index. The **1-Hour timing** tab covers both indices and all 100 stocks together, with filters for index, signal and setup. A link such as `index.html#nifty50/stocks` opens a specific tab and sub-tab.
+
+## 1-Hour timing tab
+
+The daily tabs say whether a stock is in an uptrend or downtrend. This tab looks for a better entry or exit time inside that trend. The Signal and setup rules are in "Signal reference" above.
+
+- **Signal** (first column) and **Why**: the one-line call and the reason in plain words. Rows are sorted BUY first by default; click any header to re-sort.
+- **Index cards**: an hourly card for each index, with its own setup and signal.
+- **Signals right now** panel: the stocks under BUY, WATCH and REDUCE (filtered by the index buttons), with counts for HOLD, WAIT and AVOID. A **↺** after a name marks a counter-trend bottoming setup.
+- **Hourly setups** panel: stocks per setup, before the daily exhaustion check is applied.
+- **Daily RSI, Daily ADX, Daily Fisher, Exh**: the daily context behind the signal, so you can see why a stock is WAIT.
+
+## Settings (top of `build_data.py`)
+
+| Setting | Default |
+|---|---|
+| Moving averages | 20, 50, 200 (simple) |
+| Supertrend | length 10, multiplier 3 |
+| ADX | length 14, "trending" at 25 or more |
+| RSI, MFI | length 14 |
+| Volume average | 20 days |
+| Score weights | Trend 50%, Momentum 30%, Volume 20% |
+| Label thresholds | Bullish at +0.35 or above, Bearish at −0.35 or below |
+| Exhaustion checks (`P` dict) | RSI hot 75 and cold 25, move 6 points, look-back 10 sessions; Fisher length 9, extreme ±2.0; ADX mature 40 |
+| Hourly (`H` dict) | EMA 20 / 50, supertrend 10 / 3, ADX, RSI, MFI 14; fresh flip = 6 bars; Pullback RSI below 50; Extended RSI 72 or above; minimum 120 bars |
+| Hourly history (`HOURLY_PERIOD`) | 6 months |
+| Signal rules | `decide_signal()` in `build_data.py` |
+| Hourly setup rules | `classify_setup()` in `build_data.py` |
+| Daily candle final after | 15:45 IST (`DAILY_FINAL`) |
+
+## How the score works
+
+Each of T, M and V runs from −1 (fully bearish) to +1 (fully bullish).
+
+**Score = 0.5 × T + 0.3 × M + 0.2 × V.** At +0.35 or above the label is **Bullish**, at −0.35 or below it is **Bearish**, otherwise **Neutral**.
+
+**T, Trend.** The average of six checks, each +1 or −1:
+1. Price above the 50 DMA
+2. Price above the 200 DMA
+3. 20 DMA above the 50 DMA
+4. 50 DMA above the 200 DMA
+5. Supertrend up
+6. ADX at 25 or more with +DI above −DI (counted as 0 if ADX is below 25)
+
+**M, Momentum.** RSI and MFI, each +1 above 55, −1 below 45, 0 in between. The two are averaged.
+
+**V, Volume.** Averaged from:
+- OBV above its 20-day average (+1) or below (−1)
+- If today's volume is at least 1.2× its 20-day average, +1 on an up day or −1 on a down day
+
+The three trend indicators (DMAs, supertrend, ADX) largely overlap, so grouping them into one T score avoids counting the same signal several times.
+
+## Table columns
+
+| Column | Meaning |
+|---|---|
+| Trend | The label (Bullish, Neutral or Bearish) |
+| Signal | The combined call (see "Signal reference"); hover for the reason. Needs the hourly data, so it shows a dash if hourly data failed |
+| Score, T, M, V | See "How the score works" |
+| Fisher | Fisher transform (9) value; ▲ above its trigger (turning up), ▼ below (turning down) |
+| Exh | Number of daily exhaustion flags (0 to 3) for the stock's own side. Red = a tiring up-move (Bullish or Neutral stock), green = a tiring down-move (Bearish stock). Hover for which flags |
+| 20/50 | ▲ if the 20 DMA is above the 50 DMA, ▼ if below; number = sessions since the last cross |
+| 50/200 | Same for the 50 and 200 DMAs (▲ = golden cross side, ▼ = death cross side) |
+| Supertrend | Direction and sessions since the last flip |
+| ADX | Trend strength. 25 or more is trending |
+| RSI | Wilder's RSI |
+| MFI | Money Flow Index, a volume-weighted RSI |
+| Vol ×avg | Today's volume divided by its 20-day average |
+| vs 200DMA % | Price distance above or below the 200 DMA |
+| From 52wH % | Distance below the 52-week high |
+| RS rank | 3-month (63-session) return minus the tab's own index return, ranked 0 to 100 within that tab's 50 stocks. 80 or more = leader, 20 or less = laggard |
+| ATR % | Wilder ATR(14) as a percentage of price (typical daily range) |
+| To ST % | (Price − supertrend line) ÷ price. Rough room to the trailing stop; negative means the stop is above price (downtrend) |
+| 60d | Sparkline of the last 60 closes |
+
+## Flags (early-warning context, not signals)
+
+| Flag | Meaning |
+|---|---|
+| RSI div / MFI div | Divergence. Bullish: price made a lower low over the last 10 sessions than the prior 30, but the oscillator made a higher low. Bearish is the mirror at highs. A simple version, so expect false positives. Not used by the Signal |
+| squeeze | Bollinger Band width (20-day) is in its lowest 10% of the last 120 sessions. Volatility compression often comes before a big move, but it does not show direction |
+| ↑×200 / ↓×200 | Price crossed the 200 DMA within the last 5 sessions |
+| ST<5d | Supertrend flipped within the last 5 sessions |
+| BO20 / BD20 | Close is above the highest close, or below the lowest close, of the previous 20 sessions |
+| new · Nd | Recent listing (or demerger) with only N daily candles. With fewer than 210 sessions the two 200 DMA checks are left out of T, and the 200 DMA columns show a dash. With fewer than 80 sessions (`MIN_BARS`) the stock is skipped and listed as "no data" with the reason. It switches to the full score by itself once it has enough history |
+
+## "What changed recently" panel
+
+Lists stocks with fresh events: 20/50 crosses (within 5 sessions), golden and death crosses (within 10), supertrend flips (within 5), 20-day breakouts and breakdowns, and divergences.
+
+## Index card and breadth
+
+- The index card applies the same scoring to the Nifty 50 index, using Nifty BeES volume.
+- Breadth is the share of the 50 stocks above their 50 and 200 DMA, with supertrend up, with ADX at 25 or more, with 20 DMA above 50 DMA, and with 50 DMA above 200 DMA, plus counts of Bullish, Neutral and Bearish.
+
+## Market context cards
+
+**India VIX.** Level, 1-day change, 20-day average, and percentile within the last 252 sessions. Regime bands are rules of thumb: below 13 Low, 13 to 18 Normal, 18 to 24 Elevated, 24 or more High.
+
+**Nifty options** (nearest expiry unless stated):
+- **PCR** = total put open interest ÷ total call open interest. 1.2 or more is tagged Put-heavy, 0.8 or less Call-heavy, otherwise Balanced. Shown for the nearest expiry and for all expiries fetched (the nearest three when NSE's newer endpoint is used, every listed expiry on the older one). Very high or very low readings are often read as contrarian, so treat it as context.
+- **Support** = the strike with the largest put OI at or below spot. **Resistance** = the strike with the largest call OI at or above spot.
+- **Max pain** = the strike at which the total payout to option buyers would be lowest at expiry.
+- **ATM implied vol** = average call and put IV at the strike nearest spot.
+- **OI change** = today's change in put OI and call OI, in lakh, in NSE's own units.
+
+**FII / DII flows.** Net buy or sell in ₹ crore (cash market, as published by NSE) for the latest day. The 5- and 20-session sums come from `history.json` and fill in as the script runs daily.
+
+## Known limitations
+
+- Not real-time. Daily tabs use completed sessions; the 1-Hour tab uses completed hourly bars, so it is as fresh as your last run of the script.
+- Yahoo's hourly candles for NSE stocks: check on your first run that the bar times look right (they should start at 9:15 IST) and that the last bar matches your chart.
+- Yahoo data can have gaps or corporate-action quirks. Cross-check anything that looks odd.
+- NSE option and flow endpoints are unofficial and can change or block requests.
+- Moving averages, supertrend and ADX are lagging indicators. Divergence, squeeze and breadth warn earlier but are not predictions.
+- The score, exhaustion thresholds and signal rules are reasonable defaults, not tuned or tested on history.
+
+## Planned next steps
+
+- Backtest the Signal (for example, forward returns and drawdowns after BUY vs WAIT, and after the ↺ setups) on Nifty and its stocks, then tune the exhaustion thresholds from real results rather than rules of thumb
+- Switch data to Dhan's API (daily and hourly candles, option chain) for reliability
