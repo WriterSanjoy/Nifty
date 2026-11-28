@@ -150,6 +150,8 @@ Then open `index.html`. The `markdown` package is only used to turn this README 
 3. From then on the daily GitHub Action commits fresh data and Vercel redeploys within a minute.
 4. The site is public to anyone with the link. It holds only public market data and your indicator settings, but do not add personal holdings to this repo.
 
+**Refresh schedule.** The workflow runs on weekdays at 10:20, 11:20, 12:20, 13:20, 14:20 and 15:20 IST (for the 1-Hour timing tab), at 15:35 IST (last hourly bar) and at 16:35 IST (final daily candle). Each run rebuilds everything from completed candles only and commits only if something changed, so expect roughly 7 to 8 commits and Vercel deploys a day. GitHub's scheduler can start a run several minutes late. The open web page reloads itself every 30 minutes; the "generated" time in the header shows how fresh the data is.
+
 NSE's endpoints are unofficial and sometimes block cloud servers such as GitHub Actions. If the PCR or FII/DII cards show "unavailable", run `build_data.py` on your own PC on a daily schedule (Windows Task Scheduler or cron) and push the output files.
 
 ## Data sources

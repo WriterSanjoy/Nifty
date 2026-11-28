@@ -520,6 +520,8 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   if(HD) HD.stocks.forEach(s=>{ s.sig_rank = sigRank(s); });
   if(HD) renderHourlyControls();
   renderAll();
+  // Website mode: pick up new data every 30 minutes while the tab is open and visible (tab and sub-tab are kept in the URL hash).
+  if(location.protocol.startsWith('http')) setInterval(()=>{ if(!document.hidden) location.reload(); }, 30*60*1000);
 })();
 </script>
 </body>
