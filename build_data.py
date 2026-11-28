@@ -12,6 +12,7 @@ The data source is isolated in fetch_prices(), so it can later be swapped for
 Dhan's historical-data API without touching any indicator logic.
 """
 import json
+import sys
 import datetime as dt
 
 import numpy as np
@@ -768,6 +769,94 @@ def build_hourly(uni, universes):
     return out
 
 
+# ------------------------------------------------- safe publish, signal log, alerts
+SIGNALS_FILE = "signals.json"    # last signal per stock + a short log of changes (written only after a good build)
+LOG_DAYS = 14
+LOG_MAX = 400
+MIN_SHARE = 0.90                 # a universe must keep at least 90% of its stocks, or the build is rejected
+JUMP_PCT = 20                    # a 1-day move this big is flagged: often an unadjusted split or bonus
+
+
+def _load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def validate_build(universes, uni, asof, prev):
+    """Return a list of problems. If there are any, the old data files are left untouched."""
+    problems = []
+    if not asof:
+        problems.append("no Nifty index data from Yahoo")
+    for key, u in universes.items():
+        n, want = len(u["stocks"]), len(uni[key]["symbols"])
+        if n < MIN_SHARE * want:
+            problems.append(f"{u['name']}: only {n} of {want} stocks analysed")
+        pu = (prev or {}).get("universes", {}).get(key)
+        if pu and n < MIN_SHARE * len(pu["stocks"]):
+            problems.append(f"{u['name']}: {n} stocks now vs {len(pu['stocks'])} in the last good build")
+    return problems
+
+
+def update_signal_log(store, stocks, universes, stamp):
+    """Compare today's signals with the stored ones. Returns (changes, new_store)."""
+    store = store or {}
+    prev = store.get("current", {})
+    cur, changes = {}, []
+    for s in stocks:
+        sym = s["symbol"]
+        cur[sym] = {"signal": s["signal"], "label": s["daily_label"]}
+        old = prev.get(sym)
+        if old and old["signal"] != s["signal"]:
+            changes.append({"t": stamp, "symbol": sym, "universe": s["universe"],
+                            "from": old["signal"], "to": s["signal"], "label": s["daily_label"],
+                            "why": s.get("why", "")})
+    log = store.get("log", [])
+    first = not prev
+    log = (changes + log)
+    cutoff = (dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - dt.timedelta(days=LOG_DAYS)).strftime("%Y-%m-%d %H:%M")
+    log = [e for e in log if e["t"] >= cutoff][:LOG_MAX]
+    new = {"current": cur, "log": log, "last_run": stamp}
+    info = {"previous_run": store.get("last_run"), "latest": changes, "log": log, "log_days": LOG_DAYS, "first_run": first}
+    return info, new
+
+
+def alert_text(changes, only=None):
+    """Lines worth a phone alert: anything newly BUY / WATCH / REDUCE, or leaving BUY."""
+    keep = []
+    for c in changes:
+        if only and c["symbol"] not in only:
+            continue
+        if c["to"] in ("BUY", "WATCH", "REDUCE") or c["from"] == "BUY":
+            mark = " (counter-trend)" if c["label"] == "Bearish" and c["to"] in ("BUY", "WATCH") else ""
+            keep.append(f"{c['symbol']}: {c['from']} -> {c['to']}{mark}")
+    return keep
+
+
+def send_alerts(changes, stamp):
+    """Optional Telegram alert. Needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in the environment
+    (GitHub: Settings > Secrets). ALERT_SYMBOLS (comma separated) limits it to your own stocks."""
+    import os
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not (token and chat):
+        return
+    only = {x.strip().upper() for x in os.environ.get("ALERT_SYMBOLS", "").split(",") if x.strip()} or None
+    lines = alert_text(changes, only)
+    if not lines:
+        return
+    try:
+        import requests
+        msg = f"Nifty dashboard, {stamp} IST\n" + "\n".join(lines)
+        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                          data={"chat_id": chat, "text": msg[:3500]}, timeout=15)
+        r.raise_for_status()
+        print(f"Alert sent for {len(lines)} change(s)")
+    except Exception as e:
+        print("  note: alert not sent:", e)
+
+
 # ------------------------------------------------------------------- guide page
 GUIDE_TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -869,7 +958,7 @@ def main():
     data = fetch_prices(sorted(tickers))
     nifty_close = data[INDEX_TICKER]["Close"] if INDEX_TICKER in data else None
 
-    universes = {}
+    universes, jumps = {}, []
     for key, x in uni.items():
         cfg = x["cfg"]
         idx_df = data.get(cfg["index"])
@@ -889,6 +978,10 @@ def main():
         for r in rows:
             r["rs_rank"] = None if r["rs63"] is None else round(100 * sum(1 for v in rs if v <= r["rs63"]) / len(rs))
         rows.sort(key=lambda r: r["score"], reverse=True)
+        for r in rows:
+            r["jump"] = abs(r["chg1d"] or 0) >= JUMP_PCT
+        jumps.extend(f"{r['symbol']} moved {r['chg1d']:+.1f}% in one session; check for a split or bonus that Yahoo has not adjusted"
+                     for r in rows if r["jump"])
 
         idx = None
         if idx_df is not None:
@@ -905,7 +998,15 @@ def main():
 
     asof = data[INDEX_TICKER].index[-1].strftime("%Y-%m-%d") if INDEX_TICKER in data else None
 
-    warnings = []
+    prev = _load_json("data.json")
+    problems = validate_build(universes, uni, asof, prev)
+    if problems:
+        print("BUILD REJECTED, existing data files left unchanged:")
+        for pr in problems:
+            print("  -", pr)
+        sys.exit(1)
+
+    warnings = list(jumps)
     exp = expected_last_session(now_ist()).strftime("%Y-%m-%d")
     if asof and asof < exp:
         warnings.append(f"Latest daily candle is {asof}, but {exp} should be available. "
@@ -915,15 +1016,41 @@ def main():
         hourly = build_hourly(uni, universes)
         print(f"Hourly: {len(hourly['stocks'])} stocks, last completed bar {hourly['last_bar']}; "
               f"no hourly data: {hourly['missing'] or 'none'}")
+        total = sum(len(u["stocks"]) for u in universes.values())
+        if len(hourly["stocks"]) < MIN_SHARE * total:
+            raise RuntimeError(f"only {len(hourly['stocks'])} of {total} stocks had hourly data")
     except Exception as e:
-        warnings.append(f"Hourly data failed: {e}")
-        print("Hourly data failed:", e)
+        old = (prev or {}).get("hourly")
+        if old and old.get("stocks"):
+            hourly = old
+            old_sig = {x["symbol"]: x for x in old["stocks"]}
+            for u in universes.values():              # keep the last good signals visible on the daily tabs
+                for r in u["stocks"]:
+                    o = old_sig.get(r["symbol"])
+                    if o:
+                        r["signal"], r["why"] = o.get("signal"), o.get("why")
+            warnings.append(f"Hourly refresh failed ({e}). The 1-Hour tab shows the last good run "
+                            f"(last bar {old.get('last_bar')}); daily data is fresh.")
+        else:
+            hourly = None
+            warnings.append(f"Hourly data failed: {e}")
+        print("Hourly data problem:", e)
+
+    now = now_ist()
+    stamp = now.strftime("%Y-%m-%d %H:%M")
+    changes, new_store = None, None
+    if hourly and hourly is not (prev or {}).get("hourly"):
+        changes, new_store = update_signal_log(_load_json(SIGNALS_FILE), hourly["stocks"], universes, stamp)
+    elif prev:
+        changes = prev.get("changes")                  # hourly not refreshed: keep the last log as it was
 
     out = {
-        "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "generated_at": stamp + " IST",
+        "generated_utc": now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "asof": asof, "params": P,
         "universes": universes,
         "hourly": hourly,
+        "changes": changes,
         "warnings": warnings,
         "market": build_market(data, asof),
     }
@@ -931,6 +1058,11 @@ def main():
         json.dump(out, f, separators=(",", ":"))
     with open("data.js", "w") as f:           # lets index.html work when opened from disk
         f.write("window.DASH_DATA=" + json.dumps(out, separators=(",", ":")) + ";")
+    if new_store is not None:
+        with open(SIGNALS_FILE, "w") as f:
+            json.dump(new_store, f, separators=(",", ":"))
+        if not changes["first_run"]:
+            send_alerts(changes["latest"], stamp)
     print(f"as of {asof}")
     for e in warnings + out["market"]["errors"]:
         print("  note:", e)

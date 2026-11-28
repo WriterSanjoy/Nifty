@@ -249,6 +249,14 @@ a{color:var(--accent)}
 <td>Keeps Python cache files out of the repo</td>
 </tr>
 <tr>
+<td><code>requirements.txt</code></td>
+<td>Python packages for the daily job (version ranges; pin exact versions once you have a good run)</td>
+</tr>
+<tr>
+<td><code>signals.json</code></td>
+<td>Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels</td>
+</tr>
+<tr>
 <td><code>README.md</code></td>
 <td>This document</td>
 </tr>
@@ -272,7 +280,7 @@ a{color:var(--accent)}
 </table>
 <h2 id="run-it">Run it</h2>
 <p><strong>Locally</strong></p>
-<pre><code>pip install yfinance pandas numpy requests markdown
+<pre><code>pip install -r requirements.txt
 python build_data.py
 </code></pre>
 <p>Then open <code>index.html</code>. The <code>markdown</code> package is only used to turn this README into <code>guide.html</code>; without it the guide still works but shows the README as plain text. Keep <code>README.md</code> in the same folder as <code>build_data.py</code>.</p>
@@ -290,6 +298,7 @@ python build_data.py
 <li>From then on the daily GitHub Action commits fresh data and Vercel redeploys within a minute.</li>
 <li>The site is public to anyone with the link. It holds only public market data and your indicator settings, but do not add personal holdings to this repo.</li>
 </ol>
+<p><strong>Refresh schedule.</strong> The workflow runs on weekdays at 10:20, 11:20, 12:20, 13:20, 14:20 and 15:20 IST (for the 1-Hour timing tab), at 15:35 IST (last hourly bar) and at 16:35 IST (final daily candle). Each run rebuilds everything from completed candles only and commits only if something changed, so expect roughly 7 to 8 commits and Vercel deploys a day. GitHub's scheduler can start a run several minutes late. The open web page reloads itself every 30 minutes; the "generated" time in the header shows how fresh the data is.</p>
 <p>NSE's endpoints are unofficial and sometimes block cloud servers such as GitHub Actions. If the PCR or FII/DII cards show "unavailable", run <code>build_data.py</code> on your own PC on a daily schedule (Windows Task Scheduler or cron) and push the output files.</p>
 <h2 id="data-sources">Data sources</h2>
 <table>
@@ -346,6 +355,7 @@ python build_data.py
 <p><strong>Stock lists.</strong> Each run first tries NSE's own constituent CSV for each index. If that fails, it uses the built-in <code>NIFTY50</code> and <code>NEXT50</code> lists at the top of <code>build_data.py</code> (the Next 50 list is as of 30 Mar 2026). The run prints which source was used, and the dashboard shows it under the title. NSE reconstitutes both indices twice a year, so if you see "built-in list", check it against NSE's current list. The Yahoo ticker is the NSE symbol plus <code>.NS</code>. Symbols Yahoo doesn't recognise are listed as "no data" on the page.</p>
 <p><strong>Completed candles only.</strong> Yahoo returns today's half-finished candle while the market is open. The script drops today's daily candle until 15:45 IST, and drops any hourly bar that hasn't finished (the last bar of the session ends at 15:30). So the "as of" date and every indicator always refer to completed data. If the latest daily candle is older than the last session that should be final, the page shows a warning (Yahoo sometimes lags by a day; on a market holiday the warning can be ignored).</p>
 <h2 id="tabs">Tabs</h2>
+<p>There are four menu items: Nifty 50, Nifty Next 50, 1-Hour timing and My stocks (below).</p>
 <p>The page has a menu down the left side (Nifty 50, Nifty Next 50, 1-Hour timing). Inside each, a row of sub-tabs along the top:</p>
 <ul>
 <li><strong>Summary</strong>: index card, breadth, trend labels, and (Nifty 50 only) the market context cards: India VIX, Nifty options and FII/DII, which are market-wide.</li>
@@ -354,6 +364,29 @@ python build_data.py
 <li><strong>Legends</strong>: how to read the columns. The full signal rules are behind the "Guide &amp; signal logic ↗" link.</li>
 </ul>
 <p>The Nifty Next 50 tab has no market context cards. Breadth, labels, RS rank and "what changed" are all calculated within that tab's own 50 stocks, and RS rank is measured against that tab's own index. The <strong>1-Hour timing</strong> tab covers both indices and all 100 stocks together, with filters for index, signal and setup. A link such as <code>index.html#nifty50/stocks</code> opens a specific tab and sub-tab.</p>
+<h2 id="my-stocks-watchlist-and-holdings">My stocks (watchlist and holdings)</h2>
+<p>The <strong>★ My stocks</strong> item in the left menu tracks your own list. It is stored only in your browser (localStorage). It is never sent anywhere and never written to the GitHub repo, even though the website itself is public.</p>
+<ul>
+<li><strong>Add / backup</strong>: add a stock with a symbol, an optional quantity and average buy price, and a note. No quantity means it is a watchlist entry; a quantity makes it a holding. "Paste many" takes lines like <code>INFY, 20, 1450.5</code>. Export JSON saves a copy; Import JSON loads it (use this to move between devices, because each browser has its own list).</li>
+<li><strong>Overview</strong>: total value, P&amp;L and today's change for holdings, a "Needs a look" list (any of your stocks with a BUY, WATCH or REDUCE signal, two or more exhaustion flags, or a price jump), and recent signal changes in your stocks.</li>
+<li><strong>Holdings</strong>: per stock quantity, average, last price, invested, value, P&amp;L in ₹ and %, today's %, the Signal and its reason, daily trend, exhaustion flags, hourly setup, the daily supertrend stop and the distance to it. P&amp;L and totals use rows that have an average price.</li>
+<li><strong>Watchlist</strong>: price when you added it, the change since then, plus the same signal columns and distance from the 52-week high.</li>
+<li>Your stocks get a <strong>★</strong> in the Nifty 50, Next 50 and 1-Hour tables, and each has a <strong>★ Mine</strong> filter button. Every table has a <strong>CSV</strong> button.</li>
+<li><strong>Last price</strong> is the latest completed hourly bar when it is newer than the last daily close, otherwise the daily close. It is delayed by the data source and is not a live quote.</li>
+<li>A stock outside Nifty 50 and Next 50 can be saved, but it has no live data.</li>
+<li>Backup note: clearing browser data erases the list, so export a copy now and then.</li>
+</ul>
+<h2 id="signal-changes">Signal changes</h2>
+<p>The builder remembers the signal of every stock in <code>signals.json</code>. Each run it compares the new signals with the stored ones and records each change with its time and reason. The <strong>Signal changes</strong> card (top of the 1-Hour Summary, and on "What changed recently" for each daily tab) shows what changed since the previous run, sorted BUY, REDUCE, WATCH first, with a log of the last 14 days underneath. The first run only sets the starting point. Signals can flip back and forth between hourly runs; the log shows each flip with its time.</p>
+<p><strong>Optional phone alerts (Telegram).</strong> Create a bot with Telegram's BotFather, then in the GitHub repo go to Settings, Secrets and variables, Actions, and add secrets <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code>. You get a message listing any stock that newly turned BUY, WATCH or REDUCE, or that left BUY. To limit it to your own stocks, add a repository variable <code>ALERT_SYMBOLS</code> with a comma separated list (the Add / backup tab shows the exact text to paste). Without the secrets nothing is sent.</p>
+<h2 id="safety-checks-in-the-builder">Safety checks in the builder</h2>
+<ul>
+<li><strong>A bad build never replaces good data.</strong> If a universe keeps fewer than 90% of its stocks, or loses more than 10% compared with the last good build, or the Nifty index is missing, <code>build_data.py</code> stops with an error and leaves <code>data.json</code>, <code>data.js</code> and <code>signals.json</code> untouched. In GitHub Actions the run shows as failed and GitHub emails you; the site keeps showing the last good data.</li>
+<li><strong>Hourly failure is softer.</strong> If hourly data fails or covers under 90% of the stocks, the daily data still updates and the 1-Hour tab keeps its last good run, with a warning at the top.</li>
+<li><strong>Price jumps.</strong> A stock that moves 20% or more in a session gets a red <strong>jump</strong> flag and a warning, because an unadjusted split or bonus on Yahoo can distort RSI, ADX and the trend score.</li>
+<li><strong>Age badge.</strong> Under the title the page shows how long ago the data was generated (in IST), and turns red when it looks stale (over 26 hours on Tuesday to Friday, or over 70 hours).</li>
+<li><strong>Dependencies.</strong> <code>requirements.txt</code> holds version ranges. Not exact pins, because I could not test every version; pin them after a good run.</li>
+</ul>
 <h2 id="1-hour-timing-tab">1-Hour timing tab</h2>
 <p>The daily tabs say whether a stock is in an uptrend or downtrend. This tab looks for a better entry or exit time inside that trend. The Signal and setup rules are in "Signal reference" above.</p>
 <ul>
@@ -587,6 +620,7 @@ python build_data.py
 <h2 id="planned-next-steps">Planned next steps</h2>
 <ul>
 <li>Backtest the Signal (for example, forward returns and drawdowns after BUY vs WAIT, and after the ↺ setups) on Nifty and its stocks, then tune the exhaustion thresholds from real results rather than rules of thumb</li>
+<li>Dhan's API as a second data source if Yahoo lags or fails (not built yet; needs a Dhan data subscription and testing against your account)</li>
 <li>Switch data to Dhan's API (daily and hourly candles, option chain) for reliability</li>
 </ul></article></div>
 <script>

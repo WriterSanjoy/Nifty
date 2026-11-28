@@ -34,7 +34,7 @@ h1{font-size:20px;margin:0}
 .subtabs button{font:inherit;font-weight:600;padding:8px 16px;border:1px solid transparent;border-bottom:0;border-radius:8px 8px 0 0;background:transparent;color:var(--muted);cursor:pointer;margin-bottom:-1px}
 .subtabs button.on{background:var(--card);color:var(--ink);border-color:var(--line)}
 @media (max-width:820px){
-  .layout{grid-template-columns:1fr;gap:6px}
+  .layout{grid-template-columns:minmax(0,1fr);gap:6px}
   .side{flex-direction:row;flex-wrap:wrap;position:static}
   .side button{padding:8px 12px}
 }
@@ -89,6 +89,20 @@ svg.fl{width:100%;height:46px;display:block;margin-top:6px}
 .sig-REDUCE{background:var(--bear-bg);color:var(--bear)}
 .sig-AVOID{background:var(--bear);color:var(--bg)}
 td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:var(--muted);font-size:12px}
+.star{color:#d89a00}
+.mini{font:inherit;font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+.mini:hover{border-color:var(--accent)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.form input,.form textarea,.mine-body textarea{font:inherit;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);width:100%}
+.btn{font:inherit;font-weight:600;padding:7px 14px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.msg{margin-top:8px;font-size:12px}
+.age.stale{color:var(--bear);font-weight:600}
+details summary{cursor:pointer;color:var(--accent);font-weight:600;margin-top:8px}
+tr.total td{font-weight:700;border-top:2px solid var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.kpi .big{font-size:22px}
 </style>
 </head>
 <body>
@@ -101,10 +115,12 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     <nav class="side" id="tabs" aria-label="Universe"></nav>
     <main>
       <div class="sub" id="meta"></div>
+      <div class="sub age" id="age"></div>
       <div class="warn" id="warn"></div>
       <div class="subtabs" id="subtabs"></div>
 
       <section id="pane-summary"><div class="grid" id="top"></div></section>
+      <section id="pane-mine" hidden><div id="mine-body" class="mine-body"></div></section>
       <section id="pane-events" hidden><div class="grid" id="events"></div></section>
 
       <section id="pane-stocks" hidden>
@@ -116,6 +132,8 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
             <button data-f="Neutral">Neutral</button>
             <button data-f="Bearish">Bearish</button>
             <button data-f="Flags">Has flags</button>
+            <button data-f="Mine">★ Mine</button>
+            <button class="csv" data-t="tbl">⬇ CSV</button>
             <input id="q" placeholder="Search symbol" size="14">
           </div>
           <div class="tablewrap"><table id="tbl"></table></div>
@@ -176,14 +194,15 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   const M = D.market || {};
   const HD = D.hourly && D.hourly.stocks && D.hourly.stocks.length ? D.hourly : null;
   const uniKeys = Object.keys(D.universes);
-  const keys = uniKeys.concat(HD ? ['hourly'] : []);
+  const keys = uniKeys.concat(HD ? ['hourly'] : [], ['mine']);
   const hp = location.hash.slice(1).split('/');
   let tab = keys.includes(hp[0]) ? hp[0] : keys[0];
-  const SUBS = {summary:'Summary', events:'What changed recently', stocks:'Stocks', legend:'Legends'};
-  const subsFor = k => k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
-  let sub = subsFor(tab).includes(hp[1]) ? hp[1] : 'summary';
+  const SUBS = {summary:'Summary', events:'What changed recently', stocks:'Stocks', legend:'Legends',
+    overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', manage:'Add / backup'};
+  const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
+  let sub = subsFor(tab).includes(hp[1]) ? hp[1] : subsFor(tab)[0];
   let filter='All', query='', sortKey='score', sortDir=-1;
-  let hUni='All', hSetup='All', hSig='All', hq='', hSortKey='sig_rank', hSortDir=1;
+  let hMine=false, hUni='All', hSetup='All', hSig='All', hq='', hSortKey='sig_rank', hSortDir=1;
   const SIGNALS = ['BUY','WATCH','HOLD','WAIT','REDUCE','AVOID'];
   const sigRank = s => { const i = SIGNALS.indexOf(s.signal); return i<0 ? 99 : i; };
   const sigBadge = s => s.signal ? `<span class="sig sig-${s.signal}" title="${esc(s.why||'')}">${s.signal}</span>` : '<span class="none">–</span>';
@@ -200,10 +219,11 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     if(s.crossed_200) f.push(`<span class="flag ${s.crossed_200>0?'g':'r'}">${s.crossed_200>0?'↑':'↓'}×200</span>`);
     if(s.st_days<5) f.push(`<span class="flag ${s.st_dir>0?'g':'r'}">ST&lt;5d</span>`);
     if(s.breakout) f.push(`<span class="flag ${s.breakout>0?'g':'r'}">${s.breakout>0?'BO20':'BD20'}</span>`);
+    if(s.jump) f.push(`<span class="flag r" title="Moved ${fmt(s.chg1d,1)}% in one session: check for an unadjusted split or bonus">jump</span>`);
     if(s.short_history) f.push(`<span class="flag" title="Only ${s.bars} sessions of data: 200 DMA checks are skipped">new · ${s.bars}d</span>`);
     return f.join('');
   }
-  const hasFlags = s => s.rsi_div||s.mfi_div||s.squeeze||s.crossed_200||s.st_days<5||s.breakout;
+  const hasFlags = s => s.rsi_div||s.mfi_div||s.squeeze||s.crossed_200||s.st_days<5||s.breakout||s.jump;
 
   function bars(vals, w=240, h=46){
     if(!vals.length) return '';
@@ -269,14 +289,14 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   ];
 
   function renderTabs(){
-    const label = k => k==='hourly' ? '1-Hour timing' : D.universes[k].name;
-    const count = k => k==='hourly' ? HD.stocks.length : D.universes[k].stocks.length;
+    const label = k => k==='mine' ? '★ My stocks' : k==='hourly' ? '1-Hour timing' : D.universes[k].name;
+    const count = k => k==='mine' ? MINE.length : k==='hourly' ? HD.stocks.length : D.universes[k].stocks.length;
     $('#tabs').innerHTML = keys.map(k=>`<button data-k="${k}" class="${k===tab?'on':''}"><span>${label(k)}</span><span class="n">${count(k)}</span></button>`).join('');
     document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
-      tab=b.dataset.k; if(!subsFor(tab).includes(sub)) sub='summary'; setHash();
-      if(tab!=='hourly'){
+      tab=b.dataset.k; if(!subsFor(tab).includes(sub)) sub=subsFor(tab)[0]; setHash();
+      if(tab!=='hourly' && tab!=='mine'){
         filter='All'; query=''; $('#q').value='';
-        document.querySelectorAll('#controls button').forEach(x=>x.classList.toggle('on', x.dataset.f==='All'));
+        document.querySelectorAll('#controls button[data-f]').forEach(x=>x.classList.toggle('on', x.dataset.f==='All'));
       }
       renderAll();
     });
@@ -326,7 +346,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     else top += `<div class="card"><h2>Market context</h2><span class="none">India VIX, Nifty options (PCR, OI) and FII/DII flows are market-wide and shown on the ${D.universes[keys[0]].name} tab.</span></div>`;
 
     $('#top').innerHTML = top;
-    let ev = `<div class="card wide"><h2>What changed recently · ${u.name}</h2>` + EVENTS.map(([t,f,c])=>{
+    let ev = changesCard(tab) + `<div class="card wide"><h2>What changed recently · ${u.name}</h2>` + EVENTS.map(([t,f,c])=>{
       const names = S.filter(f).map(s=>s.symbol);
       return `<div class="ev"><span class="t ${c}">${t}</span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
     }).join('') + `</div>`;
@@ -334,7 +354,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   }
 
   const cols = [
-    ['symbol','Symbol',s=>`<b>${s.symbol}</b>`,'',''],
+    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
     ['close','Close',s=>fmt(s.close),'',''],
     ['chg1d','1d %',s=>`<span class="${sign(s.chg1d)}">${s.chg1d>0?'+':''}${fmt(s.chg1d)}</span>`,'',''],
     ['score','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
@@ -363,7 +383,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   function renderTable(){
     const S = D.universes[tab].stocks;
     let rows = S.filter(s =>
-      (filter==='All' || (filter==='Flags' ? hasFlags(s) : s.label===filter)) &&
+      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : s.label===filter)) &&
       s.symbol.toLowerCase().includes(query));
     rows.sort((a,b)=>{
       const x=a[sortKey], y=b[sortKey];
@@ -392,12 +412,14 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     $('#hcontrols').innerHTML =
       `<button data-u="All" class="on">All ${total}</button>` +
       uniKeys.map(k=>`<button data-u="${k}">${esc(uniName(k))} ${HD.stocks.filter(s=>s.universe===k).length}</button>`).join('') +
+      `<button id="hmine">★ Mine</button><button class="csv" data-t="htbl">⬇ CSV</button>` +
       `<span class="sep"></span><select id="hsig"><option value="All">All signals</option>` + SIGNALS.map(s=>`<option>${s}</option>`).join('') +
       `</select><select id="hsetup"><option value="All">All setups</option>` +
       SETUP_ORDER.map(s=>`<option>${s}</option>`).join('') + `</select>` +
       `<input id="hq" placeholder="Search symbol" size="14">`;
-    document.querySelectorAll('#hcontrols button').forEach(b=>b.onclick=()=>{
-      document.querySelectorAll('#hcontrols button').forEach(x=>x.classList.remove('on'));
+    $('#hmine').onclick = e=>{ hMine=!hMine; e.target.classList.toggle('on',hMine); renderHourlyTable(); };
+    document.querySelectorAll('#hcontrols button[data-u]').forEach(b=>b.onclick=()=>{
+      document.querySelectorAll('#hcontrols button[data-u]').forEach(x=>x.classList.remove('on'));
       b.classList.add('on'); hUni=b.dataset.u; renderHourlyTop(); renderHourlyTable();
     });
     $('#hsig').onchange = e=>{ hSig=e.target.value; renderHourlyTable(); };
@@ -429,7 +451,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
     $('#meta').textContent = `1-Hour timing · last completed bar started ${HD.last_bar} IST · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
       (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
-    let top = '';
+    let top = changesCard(null);
     Object.keys(HD.indices).forEach(k=>{
       const I = HD.indices[k];
       top += `<div class="card"><h2>${esc(I.name)} · hourly</h2>
@@ -457,7 +479,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   }
 
   const hcols = [
-    ['symbol','Symbol',s=>`<b>${s.symbol}</b>`,'',''],
+    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
     ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
     ['sig_rank','Signal',s=>sigBadge(s),'c','One combined call from the daily trend, the daily exhaustion checks and the hourly setup'],
     [null,'Why',s=>esc(s.why||''),'why','Reason for the signal'],
@@ -481,7 +503,7 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
   ];
   function renderHourlyTable(){
     let rows = HD.stocks.filter(s =>
-      (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) &&
+      (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) && (!hMine || MSET.has(s.symbol)) &&
       s.symbol.toLowerCase().includes(hq));
     rows.sort((a,b)=>{
       if(hSortKey==='setup' || hSortKey==='sig_rank'){
@@ -502,17 +524,213 @@ td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:
     });
   }
 
-  function renderAll(){
-    const h = tab==='hourly';
-    $('#daily-view').hidden = h; $('#hourly-view').hidden = !h;
-    $('#daily-legend').hidden = h; $('#hourly-legend').hidden = !h;
-    ['summary','events','stocks','legend'].forEach(k=>{ $('#pane-'+k).hidden = k!==sub; });
-    renderTabs(); renderSubtabs();
-    if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); }
+
+  // ---------------------------------------------------------------- shared helpers: stars, age, changes, CSV
+  const sigB = n => `<span class="sig sig-${n}">${n}</span>`;
+  const KEY = 'nifty_mine_v1';
+  let memStore = null, storeOk = true;
+  function loadMine(){
+    try{ const j = JSON.parse(localStorage.getItem(KEY)||'null'); if(j && Array.isArray(j.items)) return j.items; }catch(e){ storeOk = false; }
+    return memStore || [];
+  }
+  let MINE = loadMine(), MSET = new Set(MINE.map(x=>x.sym));
+  const starOf = sym => MSET.has(sym) ? '<span class="star" title="In My stocks">★</span> ' : '';
+  function saveMine(){
+    memStore = MINE; MSET = new Set(MINE.map(x=>x.sym));
+    try{ localStorage.setItem(KEY, JSON.stringify({v:1, items:MINE})); storeOk = true; }catch(e){ storeOk = false; }
   }
 
-  document.querySelectorAll('#controls button').forEach(b=>b.onclick=()=>{
-    document.querySelectorAll('#controls button').forEach(x=>x.classList.remove('on'));
+  function ageBadge(){
+    const el = $('#age'); if(!D.generated_utc){ el.textContent=''; return; }
+    const hrs = (Date.now() - Date.parse(D.generated_utc)) / 36e5;
+    const ist = new Date(Date.now() + 5.5*36e5), dow = ist.getUTCDay();     // 0 Sun .. 6 Sat, in IST
+    const stale = (hrs > 26 && dow>=2 && dow<=5) || hrs > 70;
+    const txt = hrs < 1 ? `${Math.max(1,Math.round(hrs*60))} min ago` : hrs < 48 ? `${hrs.toFixed(1)} h ago` : `${Math.round(hrs/24)} days ago`;
+    el.className = 'sub age' + (stale ? ' stale' : '');
+    el.textContent = `Data updated ${txt} (${D.generated_at})` + (stale ? ' · looks stale: check the GitHub Actions run' : '');
+  }
+
+  function changesCard(uKey){
+    const C = D.changes; if(!C) return '';
+    const inU = c => !uKey || c.universe===uKey;
+    const ord = {BUY:0,REDUCE:1,WATCH:2,HOLD:3,WAIT:4,AVOID:5};
+    const latest = (C.latest||[]).filter(inU).sort((a,b)=>(ord[a.to]-ord[b.to])||a.symbol.localeCompare(b.symbol));
+    const log = (C.log||[]).filter(inU);
+    const row = (c,withTime) => `<div class="ev"><span class="t">${starOf(c.symbol)}${esc(c.symbol)}${uKey?'':` <span class="none">${esc(uniName(c.universe))}</span>`}${withTime?` <span class="none">${esc(c.t.slice(5))}</span>`:''}</span><span class="s">${sigB(c.from)} → ${sigB(c.to)}${c.label==='Bearish'&&(c.to==='BUY'||c.to==='WATCH')?' ↺':''} <span class="none">${esc(c.why||'')}</span></span></div>`;
+    let h = `<div class="card wide"><h2>Signal changes${uKey?' · '+esc(uniName(uKey)):''}</h2>`;
+    if(C.first_run) h += `<span class="none">First run: this is the starting point, so there is nothing to compare yet. Changes appear from the next refresh.</span>`;
+    else {
+      h += `<div class="none" style="margin-bottom:6px">Since the previous run (${esc(C.previous_run||'')} IST): ${latest.length} change${latest.length===1?'':'s'}. Sorted BUY, REDUCE, WATCH first.</div>`;
+      h += latest.length ? latest.slice(0,30).map(c=>row(c,false)).join('') + (latest.length>30?`<div class="none">+${latest.length-30} more in the log below</div>`:'') : `<span class="none">No signal changed.</span>`;
+    }
+    if(log.length) h += `<details><summary>Log, last ${C.log_days||14} days (${log.length})</summary>${log.slice(0,150).map(c=>row(c,true)).join('')}</details>`;
+    return h + `</div>`;
+  }
+
+  document.addEventListener('click', e=>{
+    const b = e.target.closest && e.target.closest('button.csv'); if(!b) return;
+    const t = document.getElementById(b.dataset.t); if(!t) return;
+    const q = v => '"' + String(v).replace(/\s+/g,' ').trim().replace(/"/g,'""') + '"';
+    const lines = [...t.querySelectorAll('tr')].map(tr=>[...tr.children].map(c=>q(c.textContent)).join(','));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+    a.download = `${b.dataset.t==='htbl'?'hourly':tab}-${D.asof}.csv`; a.click();
+  });
+
+  // ---------------------------------------------------------------- My stocks (kept in this browser only)
+  const LOOK = {};
+  Object.entries(D.universes).forEach(([k,u])=>u.stocks.forEach(s=>{ LOOK[s.symbol] = Object.assign(LOOK[s.symbol]||{}, {d:s, uni:k}); }));
+  if(HD) HD.stocks.forEach(s=>{ LOOK[s.symbol] = Object.assign(LOOK[s.symbol]||{}, {h:s}); });
+  const hDate = HD && HD.last_bar ? HD.last_bar.slice(0,10) : null;
+  function quote(sym){
+    const L = LOOK[sym]; if(!L || !L.d) return null;
+    const d = L.d, h = L.h;
+    let px = d.close, today = d.chg1d;
+    if(h && hDate && hDate > D.asof){ px = h.close; today = (h.close/d.close - 1)*100; }
+    return {px, today, d, h, sig: (h&&h.signal) || d.signal, why: (h&&h.why) || d.why, setup: h && h.setup};
+  }
+  const rupee = x => x==null ? '–' : (x<0?'−':'') + '₹' + Math.abs(Math.round(x)).toLocaleString('en-IN');
+  const pct = x => x==null ? '–' : `<span class="${sign(x)}">${x>0?'+':''}${x.toFixed(2)}%</span>`;
+  const money = x => x==null ? '–' : `<span class="${sign(x)}">${x>0?'+':x<0?'−':''}₹${Math.abs(Math.round(x)).toLocaleString('en-IN')}</span>`;
+  let editing = null, mineMsg = '';
+
+  function enrich(it){
+    const q = quote(it.sym), qty = it.qty||0;
+    const o = {it, q, qty};
+    if(q){
+      o.px = q.px; o.today = q.today;
+      o.value = qty*q.px; o.invested = qty*(it.avg||0);
+      o.pl = it.avg ? o.value - o.invested : null;
+      o.plPct = it.avg ? (q.px/it.avg - 1)*100 : null;
+      o.dayRs = qty * (q.px - q.px/(1+q.today/100));
+      o.since = it.added_px ? (q.px/it.added_px - 1)*100 : null;
+      o.stop = q.d.st_dir>0 ? q.d.st_line : null;
+      o.toStop = o.stop ? (o.stop/q.px - 1)*100 : null;
+    }
+    return o;
+  }
+  const noData = '<span class="none">not in Nifty 50 / Next 50</span>';
+  const actions = sym => `<button class="mini" data-edit="${esc(sym)}">Edit</button> <button class="mini" data-del="${esc(sym)}">✕</button>`;
+  const common = o => !o.q ? `<td colspan="5" class="c">${noData}</td>` :
+    `<td class="c">${sigB(o.q.sig)}</td><td class="c"><span class="badge ${o.q.d.label}">${o.q.d.label}</span></td><td class="c">${o.q.d.exh?`<span class="${o.q.d.exh_side==='down'?'up':'dn'}">${o.q.d.exh}</span>`:'<span class="none">0</span>'}</td><td class="c">${o.q.setup?`<span class="badge ${SETUP_CLS[o.q.setup]||'Neutral'}">${esc(o.q.setup)}</span>`:'–'}</td><td class="why">${esc(o.q.why||'')}</td>`;
+
+  function holdingsTable(){
+    const rows = MINE.filter(x=>x.qty>0).sort((a,b)=>a.sym.localeCompare(b.sym)).map(enrich);
+    if(!rows.length) return `<div class="card wide"><span class="none">No holdings yet. Add a stock with a quantity under "Add / backup".</span></div>`;
+    const T = rows.reduce((t,o)=>o.q&&o.it.avg ? {inv:t.inv+o.invested, val:t.val+o.value, day:t.day+(o.dayRs||0)} : t,{inv:0,val:0,day:0});
+    const head = ['Symbol','Qty','Avg ₹','LTP ₹','Invested','Value','P&L','P&L %','Today %','Signal','Trend','Exh','1H setup','Why','Supertrend stop','To stop %',''];
+    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b>${o.it.note?`<div class="none" style="font-size:11px">${esc(o.it.note)}</div>`:''}</td><td>${o.qty}</td><td>${o.it.avg?fmt(o.it.avg):'–'}</td>` +
+      (o.q ? `<td>${fmt(o.px)}</td><td>${o.it.avg?rupee(o.invested):'–'}</td><td>${rupee(o.value)}</td><td>${money(o.pl)}</td><td>${pct(o.plPct)}</td><td>${pct(o.today)}</td>` : `<td colspan="6" class="c">${noData}</td>`) +
+      (o.q ? common(o) : '<td colspan="5"></td>') +
+      `<td>${o.stop?fmt(o.stop):'–'}</td><td>${o.toStop==null?'–':pct(o.toStop)}</td><td>${actions(o.it.sym)}</td></tr>`;
+    return `<div class="tablewrap"><table style="min-width:1500px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}
+      <tr class="total"><td>Total</td><td></td><td></td><td></td><td>${rupee(T.inv)}</td><td>${rupee(T.val)}</td><td>${money(T.val-T.inv)}</td><td>${T.inv?pct((T.val/T.inv-1)*100):'–'}</td><td>${T.val?pct(T.day/(T.val-T.day)*100):'–'}</td><td colspan="9"></td></tr></tbody></table></div>
+      <p class="note">P&L is shown only for rows with an average buy price, and totals use those rows only. "Supertrend stop" is the daily supertrend line (a trailing-stop idea, not an order). Quantities and prices stay in this browser.</p>`;
+  }
+
+  function watchTable(){
+    const rows = MINE.filter(x=>!(x.qty>0)).sort((a,b)=>a.sym.localeCompare(b.sym)).map(enrich);
+    if(!rows.length) return `<div class="card wide"><span class="none">Watchlist is empty. Add a stock without a quantity under "Add / backup".</span></div>`;
+    const head = ['Symbol','Added','Price when added','LTP ₹','Since added %','Today %','Signal','Trend','Exh','1H setup','Why','From 52w high','Note',''];
+    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b></td><td>${esc(o.it.added||'–')}</td><td>${o.it.added_px?fmt(o.it.added_px):'–'}</td>` +
+      (o.q ? `<td>${fmt(o.px)}</td><td>${o.since==null?'–':pct(o.since)}</td><td>${pct(o.today)}</td>` + common(o) + `<td>${fmt(o.q.d.from_hi52,1)}%</td>` : `<td colspan="9" class="c">${noData}</td>`) +
+      `<td style="text-align:left;white-space:normal">${esc(o.it.note||'')}</td><td>${actions(o.it.sym)}</td></tr>`;
+    return `<div class="tablewrap"><table style="min-width:1400px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
+  }
+
+  function overview(){
+    if(!MINE.length) return `<div class="card wide"><h2>My stocks</h2><p>Nothing here yet. Add the stocks you hold or watch under <b>Add / backup</b>. They get a ★ in every table, a "★ Mine" filter, and show up here with their signals and profit or loss.</p></div>`;
+    const rows = MINE.map(enrich), H = rows.filter(o=>o.qty>0 && o.q);
+    const wl = H.filter(o=>o.it.avg), val = wl.reduce((t,o)=>t+o.value,0), inv = wl.reduce((t,o)=>t+o.invested,0), day = wl.reduce((t,o)=>t+(o.dayRs||0),0);
+    let h = '';
+    if(wl.length) h += `<div class="kpis">
+      <div class="card kpi"><h2>Holdings value</h2><div class="big">${rupee(val)}</div><div class="none">invested ${rupee(inv)}</div></div>
+      <div class="card kpi"><h2>Total P&L</h2><div class="big">${money(val-inv)}</div>${pct((val/inv-1)*100)}</div>
+      <div class="card kpi"><h2>Today</h2><div class="big">${money(day)}</div>${pct(day/(val-day)*100)}</div>
+      <div class="card kpi"><h2>Stocks</h2><div class="big">${MINE.length}</div><div class="none">${H.length} held · ${MINE.length-H.length} watched</div></div></div>`;
+    const ord = {BUY:0,REDUCE:1,WATCH:2,HOLD:3,WAIT:4,AVOID:5};
+    const need = rows.filter(o=>o.q && (['BUY','REDUCE','WATCH'].includes(o.q.sig) || o.q.d.exh>=2 || o.q.d.jump)).sort((a,b)=>(ord[a.q.sig]-ord[b.q.sig]));
+    h += `<div class="card wide"><h2>Needs a look</h2>` + (need.length ? need.map(o=>`<div class="ev"><span class="t">${esc(o.it.sym)} ${o.qty>0?'<span class="none">held</span>':'<span class="none">watching</span>'}</span><span class="s">${sigB(o.q.sig)} <span class="none">${esc(o.q.why||'')}</span></span></div>`).join('')
+      : '<span class="none">None of your stocks has a BUY, WATCH or REDUCE signal or two exhaustion flags right now.</span>') + `</div>`;
+    const C = D.changes, mine = C && !C.first_run ? (C.log||[]).filter(c=>MSET.has(c.symbol)) : [];
+    h += `<div class="card wide"><h2>Recent signal changes in your stocks</h2>` + (mine.length ? mine.slice(0,40).map(c=>`<div class="ev"><span class="t">${esc(c.symbol)} <span class="none">${esc(c.t.slice(5))}</span></span><span class="s">${sigB(c.from)} → ${sigB(c.to)} <span class="none">${esc(c.why||'')}</span></span></div>`).join('') : '<span class="none">None in the last 14 days (or the log has just started).</span>') + `</div>`;
+    return h;
+  }
+
+  function manage(){
+    const e = editing && MINE.find(x=>x.sym===editing) || {};
+    const opts = Object.keys(LOOK).sort().map(s=>`<option value="${esc(s)}">`).join('');
+    return `<div class="card wide"><h2>${e.sym?'Edit '+esc(e.sym):'Add or update a stock'}</h2>
+      <div class="form">
+        <label>Symbol<input id="m-sym" list="m-list" placeholder="e.g. INFY" value="${esc(e.sym||'')}" autocomplete="off"></label>
+        <label>Quantity (blank = just watch)<input id="m-qty" type="number" min="0" step="1" value="${e.qty||''}"></label>
+        <label>Average buy price ₹<input id="m-avg" type="number" min="0" step="0.01" value="${e.avg||''}"></label>
+        <label>Note<input id="m-note" value="${esc(e.note||'')}" placeholder="optional"></label>
+        <div><button class="btn primary" id="m-save">${e.sym?'Save changes':'Save'}</button> ${e.sym?'<button class="btn" id="m-cancel">Cancel</button>':''}</div>
+      </div><datalist id="m-list">${opts}</datalist><div class="msg" id="m-msg">${mineMsg}</div></div>
+    <div class="card wide"><h2>Paste many</h2><p class="none" style="margin-top:0">One per line: <code>SYMBOL, quantity, average price</code>. Quantity and price are optional (a bare symbol goes to the watchlist).</p>
+      <textarea id="m-bulk" rows="5" placeholder="INFY, 20, 1450.5&#10;SBIN, 100, 612&#10;TCS"></textarea><div style="margin-top:8px"><button class="btn" id="m-bulkgo">Add these</button></div></div>
+    <div class="card wide"><h2>Backup and moving between devices</h2>
+      <p class="none" style="margin-top:0">${storeOk ? 'Your list is stored only in this browser on this device: it is never sent anywhere or written to the GitHub repo.' : '<b>Browser storage is blocked here</b>, so your list is kept only until this tab closes. Use Export to keep it.'} Clearing browser data erases it, and another browser or phone starts empty, so export a copy now and then and import it where you need it.</p>
+      <button class="btn" id="m-export">Export JSON</button> <label class="btn" style="display:inline-block">Import JSON<input type="file" id="m-import" accept="application/json,.json" hidden></label> <button class="btn" id="m-clear">Clear all</button>
+      ${MINE.length?`<p class="none" style="margin-bottom:0">For phone alerts on exactly these stocks, set the repo variable <code>ALERT_SYMBOLS</code> to: <code>${esc(MINE.map(x=>x.sym).join(','))}</code></p>`:''}</div>`;
+  }
+
+  const normSym = v => String(v||'').trim().toUpperCase().replace(/\.NS$/,'');
+  function upsert(sym, qty, avg, note){
+    sym = normSym(sym); if(!sym) return 'Enter a symbol.';
+    const i = MINE.findIndex(x=>x.sym===sym), q = quote(sym), old = i>=0 ? MINE[i] : null;
+    const it = {sym, qty: qty>0 ? qty : 0, avg: avg>0 ? avg : null, note: note||'',
+      added: old ? old.added : new Date().toISOString().slice(0,10), added_px: old ? old.added_px : (q ? +q.px.toFixed(2) : null)};
+    if(i>=0) MINE[i] = it; else MINE.push(it);
+    saveMine();
+    return sym + (LOOK[sym] ? ' saved.' : ' saved, but it is not in Nifty 50 / Next 50, so there is no live data for it.');
+  }
+
+  function renderMine(){
+    $('#meta').textContent = `My stocks · prices: ${hDate && hDate > D.asof ? 'latest completed hourly bar ('+HD.last_bar+' IST)' : 'daily close of '+D.asof} · stored in this browser only`;
+    const body = $('#mine-body');
+    body.innerHTML = sub==='overview' ? overview() : sub==='holdings' ? holdingsTable() : sub==='watchlist' ? watchTable() : manage();
+    body.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ editing=b.dataset.edit; mineMsg=''; sub='manage'; setHash(); renderAll(); window.scrollTo(0,0); });
+    body.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(confirm('Remove '+b.dataset.del+' from My stocks?')){ MINE = MINE.filter(x=>x.sym!==b.dataset.del); saveMine(); renderAll(); } });
+    if(sub!=='manage') return;
+    const msg = t => { mineMsg = t; $('#m-msg').textContent = t; };
+    $('#m-save').onclick = ()=>{ const t = upsert($('#m-sym').value, +$('#m-qty').value, +$('#m-avg').value, $('#m-note').value.trim()); editing=null; mineMsg=t; renderAll(); };
+    if($('#m-cancel')) $('#m-cancel').onclick = ()=>{ editing=null; mineMsg=''; renderAll(); };
+    $('#m-bulkgo').onclick = ()=>{
+      let n=0; $('#m-bulk').value.split(/\n/).forEach(l=>{ const p=l.split(/[,\t ]+/).filter(Boolean); if(p[0]){ upsert(p[0], +p[1]||0, +p[2]||0, ''); n++; } });
+      mineMsg = `${n} line${n===1?'':'s'} processed.`; renderAll();
+    };
+    $('#m-export').onclick = ()=>{
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({v:1,items:MINE},null,1)],{type:'application/json'}));
+      a.download = 'nifty-my-stocks.json'; a.click();
+    };
+    $('#m-import').onchange = ev=>{
+      const f = ev.target.files[0]; if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=>{ try{
+        const j = JSON.parse(r.result), items = (j.items||[]).filter(x=>x && typeof x.sym==='string');
+        items.forEach(x=>{ const sym=normSym(x.sym); const k=MINE.findIndex(y=>y.sym===sym); const it={sym, qty:+x.qty>0?+x.qty:0, avg:+x.avg>0?+x.avg:null, note:String(x.note||''), added:x.added||null, added_px:x.added_px||null}; if(k>=0) MINE[k]=it; else MINE.push(it); });
+        saveMine(); mineMsg = `Imported ${items.length} stock${items.length===1?'':'s'}.`;
+      }catch(err){ mineMsg = 'That file could not be read: ' + err.message; } renderAll(); };
+      r.readAsText(f);
+    };
+    $('#m-clear').onclick = ()=>{ if(MINE.length && confirm('Remove all '+MINE.length+' stocks from My stocks? Export first if you want a copy.')){ MINE=[]; saveMine(); mineMsg='Cleared.'; renderAll(); } };
+  }
+
+  function renderAll(){
+    const h = tab==='hourly', m = tab==='mine';
+    $('#daily-view').hidden = h; $('#hourly-view').hidden = !h;
+    $('#daily-legend').hidden = h; $('#hourly-legend').hidden = !h;
+    ['summary','events','stocks','legend'].forEach(k=>{ $('#pane-'+k).hidden = m || k!==sub; });
+    $('#pane-mine').hidden = !m;
+    renderTabs(); renderSubtabs(); ageBadge();
+    if(m){ renderMine(); }
+    else if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); }
+  }
+
+  document.querySelectorAll('#controls button[data-f]').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#controls button[data-f]').forEach(x=>x.classList.remove('on'));
     b.classList.add('on'); filter=b.dataset.f; renderTable();
   });
   $('#q').oninput = e=>{ query=e.target.value.trim().toLowerCase(); renderTable(); };
