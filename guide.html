@@ -127,11 +127,9 @@ a{color:var(--accent)}
 </table>
 <p>Two or more flags means the move looks exhausted. The RSI/MFI divergence flag is deliberately <strong>not</strong> counted: on random price paths it fired on about 45% of uptrends, which is too noisy to drive a signal. It is still shown as an ordinary flag.</p>
 <h3 id="layer-3-hourly-state-and-setups">Layer 3: hourly state and setups</h3>
-<p><strong>Hourly state</strong> is computed on completed hourly bars: EMA 20 and 50, supertrend (10, 3), RSI, MFI, ADX and ATR.</p>
-<ul>
-<li><strong>1H trend</strong> = Up if the hourly supertrend is up and price is above the hourly 50 EMA; Down if both are down; Mixed otherwise.</li>
-<li>"Fresh" means the hourly supertrend flipped within the last 6 bars (about one trading session).</li>
-</ul>
+<p><strong>Hourly state</strong> is computed on completed hourly bars: EMA 20 and 50, supertrend (10, 3), RSI, MFI, ADX and ATR.
+- <strong>1H trend</strong> = Up if the hourly supertrend is up and price is above the hourly 50 EMA; Down if both are down; Mixed otherwise.
+- "Fresh" means the hourly supertrend flipped within the last 6 bars (about one trading session).</p>
 <p><strong>Setups</strong> (daily label × hourly state; the rules are in <code>classify_setup()</code>):</p>
 <table>
 <thead>
@@ -243,6 +241,14 @@ a{color:var(--accent)}
 <td>The dashboard. Reads <code>data.js</code> (works when opened straight from disk)</td>
 </tr>
 <tr>
+<td><code>vercel.json</code></td>
+<td>Vercel setting: always serve the latest data files (no stale cache)</td>
+</tr>
+<tr>
+<td><code>.gitignore</code></td>
+<td>Keeps Python cache files out of the repo</td>
+</tr>
+<tr>
 <td><code>README.md</code></td>
 <td>This document</td>
 </tr>
@@ -275,7 +281,14 @@ python build_data.py
 <li>Put all the files in a repo, with the workflow at <code>.github/workflows/refresh.yml</code>.</li>
 <li>In the repo go to Settings, then Actions, then General, and set Workflow permissions to "Read and write".</li>
 <li>Run the workflow once by hand from the Actions tab (it has a manual trigger), then check that <code>data.js</code> and <code>guide.html</code> were committed.</li>
-<li>Host <code>index.html</code> with GitHub Pages or Vercel. Both republish when the data files change.</li>
+<li>Put it on the web (see "Publish as a website" below). Vercel and GitHub Pages both republish when the data files change.</li>
+</ol>
+<p><strong>Publish as a website (Vercel)</strong></p>
+<ol>
+<li>The repo root should contain <code>index.html</code>, <code>guide.html</code>, <code>data.js</code>, <code>data.json</code>, <code>history.json</code>, <code>vercel.json</code>, <code>build_data.py</code>, <code>README.md</code> and <code>.github/workflows/refresh.yml</code>.</li>
+<li>On vercel.com choose Add New, then Project, import the GitHub repo, and keep the defaults: Framework Preset "Other", no build command, no output directory. Deploy.</li>
+<li>From then on the daily GitHub Action commits fresh data and Vercel redeploys within a minute.</li>
+<li>The site is public to anyone with the link. It holds only public market data and your indicator settings, but do not add personal holdings to this repo.</li>
 </ol>
 <p>NSE's endpoints are unofficial and sometimes block cloud servers such as GitHub Actions. If the PCR or FII/DII cards show "unavailable", run <code>build_data.py</code> on your own PC on a daily schedule (Windows Task Scheduler or cron) and push the output files.</p>
 <h2 id="data-sources">Data sources</h2>
@@ -333,11 +346,14 @@ python build_data.py
 <p><strong>Stock lists.</strong> Each run first tries NSE's own constituent CSV for each index. If that fails, it uses the built-in <code>NIFTY50</code> and <code>NEXT50</code> lists at the top of <code>build_data.py</code> (the Next 50 list is as of 30 Mar 2026). The run prints which source was used, and the dashboard shows it under the title. NSE reconstitutes both indices twice a year, so if you see "built-in list", check it against NSE's current list. The Yahoo ticker is the NSE symbol plus <code>.NS</code>. Symbols Yahoo doesn't recognise are listed as "no data" on the page.</p>
 <p><strong>Completed candles only.</strong> Yahoo returns today's half-finished candle while the market is open. The script drops today's daily candle until 15:45 IST, and drops any hourly bar that hasn't finished (the last bar of the session ends at 15:30). So the "as of" date and every indicator always refer to completed data. If the latest daily candle is older than the last session that should be final, the page shows a warning (Yahoo sometimes lags by a day; on a market holiday the warning can be ignored).</p>
 <h2 id="tabs">Tabs</h2>
+<p>The page has a menu down the left side (Nifty 50, Nifty Next 50, 1-Hour timing). Inside each, a row of sub-tabs along the top:</p>
 <ul>
-<li><strong>Nifty 50</strong> tab: index card, breadth, trend labels, the market context cards (India VIX, Nifty options, FII/DII, which are market-wide), a "what changed recently" panel and the stock table.</li>
-<li><strong>Nifty Next 50</strong> tab: the same, without the market context cards. Breadth, labels, RS rank and "what changed" are all calculated within that tab's own 50 stocks, and RS rank is measured against that tab's own index.</li>
-<li><strong>1-Hour timing</strong> tab: both indices and all 100 stocks together, with filters for index, signal and setup.</li>
+<li><strong>Summary</strong>: index card, breadth, trend labels, and (Nifty 50 only) the market context cards: India VIX, Nifty options and FII/DII, which are market-wide.</li>
+<li><strong>What changed recently</strong> (daily tabs only): MA crosses, supertrend flips, breakouts and divergences.</li>
+<li><strong>Stocks</strong>: the filters and the stock table.</li>
+<li><strong>Legends</strong>: how to read the columns. The full signal rules are behind the "Guide &amp; signal logic ↗" link.</li>
 </ul>
+<p>The Nifty Next 50 tab has no market context cards. Breadth, labels, RS rank and "what changed" are all calculated within that tab's own 50 stocks, and RS rank is measured against that tab's own index. The <strong>1-Hour timing</strong> tab covers both indices and all 100 stocks together, with filters for index, signal and setup. A link such as <code>index.html#nifty50/stocks</code> opens a specific tab and sub-tab.</p>
 <h2 id="1-hour-timing-tab">1-Hour timing tab</h2>
 <p>The daily tabs say whether a stock is in an uptrend or downtrend. This tab looks for a better entry or exit time inside that trend. The Signal and setup rules are in "Signal reference" above.</p>
 <ul>
@@ -413,21 +429,17 @@ python build_data.py
 <h2 id="how-the-score-works">How the score works</h2>
 <p>Each of T, M and V runs from −1 (fully bearish) to +1 (fully bullish).</p>
 <p><strong>Score = 0.5 × T + 0.3 × M + 0.2 × V.</strong> At +0.35 or above the label is <strong>Bullish</strong>, at −0.35 or below it is <strong>Bearish</strong>, otherwise <strong>Neutral</strong>.</p>
-<p><strong>T, Trend.</strong> The average of six checks, each +1 or −1:</p>
-<ol>
-<li>Price above the 50 DMA</li>
-<li>Price above the 200 DMA</li>
-<li>20 DMA above the 50 DMA</li>
-<li>50 DMA above the 200 DMA</li>
-<li>Supertrend up</li>
-<li>ADX at 25 or more with +DI above −DI (counted as 0 if ADX is below 25)</li>
-</ol>
+<p><strong>T, Trend.</strong> The average of six checks, each +1 or −1:
+1. Price above the 50 DMA
+2. Price above the 200 DMA
+3. 20 DMA above the 50 DMA
+4. 50 DMA above the 200 DMA
+5. Supertrend up
+6. ADX at 25 or more with +DI above −DI (counted as 0 if ADX is below 25)</p>
 <p><strong>M, Momentum.</strong> RSI and MFI, each +1 above 55, −1 below 45, 0 in between. The two are averaged.</p>
-<p><strong>V, Volume.</strong> Averaged from:</p>
-<ul>
-<li>OBV above its 20-day average (+1) or below (−1)</li>
-<li>If today's volume is at least 1.2× its 20-day average, +1 on an up day or −1 on a down day</li>
-</ul>
+<p><strong>V, Volume.</strong> Averaged from:
+- OBV above its 20-day average (+1) or below (−1)
+- If today's volume is at least 1.2× its 20-day average, +1 on an up day or −1 on a down day</p>
 <p>The three trend indicators (DMAs, supertrend, ADX) largely overlap, so grouping them into one T score avoids counting the same signal several times.</p>
 <h2 id="table-columns">Table columns</h2>
 <table>
@@ -556,14 +568,12 @@ python build_data.py
 </ul>
 <h2 id="market-context-cards">Market context cards</h2>
 <p><strong>India VIX.</strong> Level, 1-day change, 20-day average, and percentile within the last 252 sessions. Regime bands are rules of thumb: below 13 Low, 13 to 18 Normal, 18 to 24 Elevated, 24 or more High.</p>
-<p><strong>Nifty options</strong> (nearest expiry unless stated):</p>
-<ul>
-<li><strong>PCR</strong> = total put open interest ÷ total call open interest. 1.2 or more is tagged Put-heavy, 0.8 or less Call-heavy, otherwise Balanced. Shown for the nearest expiry and for all expiries fetched (the nearest three when NSE's newer endpoint is used, every listed expiry on the older one). Very high or very low readings are often read as contrarian, so treat it as context.</li>
-<li><strong>Support</strong> = the strike with the largest put OI at or below spot. <strong>Resistance</strong> = the strike with the largest call OI at or above spot.</li>
-<li><strong>Max pain</strong> = the strike at which the total payout to option buyers would be lowest at expiry.</li>
-<li><strong>ATM implied vol</strong> = average call and put IV at the strike nearest spot.</li>
-<li><strong>OI change</strong> = today's change in put OI and call OI, in lakh, in NSE's own units.</li>
-</ul>
+<p><strong>Nifty options</strong> (nearest expiry unless stated):
+- <strong>PCR</strong> = total put open interest ÷ total call open interest. 1.2 or more is tagged Put-heavy, 0.8 or less Call-heavy, otherwise Balanced. Shown for the nearest expiry and for all expiries fetched (the nearest three when NSE's newer endpoint is used, every listed expiry on the older one). Very high or very low readings are often read as contrarian, so treat it as context.
+- <strong>Support</strong> = the strike with the largest put OI at or below spot. <strong>Resistance</strong> = the strike with the largest call OI at or above spot.
+- <strong>Max pain</strong> = the strike at which the total payout to option buyers would be lowest at expiry.
+- <strong>ATM implied vol</strong> = average call and put IV at the strike nearest spot.
+- <strong>OI change</strong> = today's change in put OI and call OI, in lakh, in NSE's own units.</p>
 <p><strong>FII / DII flows.</strong> Net buy or sell in ₹ crore (cash market, as published by NSE) for the latest day. The 5- and 20-session sums come from <code>history.json</code> and fill in as the script runs daily.</p>
 <h2 id="known-limitations">Known limitations</h2>
 <ul>
