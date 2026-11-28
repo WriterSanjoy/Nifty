@@ -23,15 +23,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install yfinance pandas numpy requests markdown
+      - run: pip install -r requirements.txt
       # NSE sometimes blocks GitHub's cloud IPs. If PCR / FII-DII show "unavailable" in the
       # dashboard, run build_data.py on your own PC instead (Task Scheduler / cron) and push.
+      # If the build is rejected (for example Yahoo returned too few stocks) this step fails, the old data stays
+      # on the site, and GitHub emails you about the failed run.
+      # Optional phone alerts: add repo secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, and optionally a repo
+      # variable ALERT_SYMBOLS (comma separated, for example INFY,SBIN) to be alerted only for those stocks.
       - run: python build_data.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_SYMBOLS: ${{ vars.ALERT_SYMBOLS }}
       - name: Commit updated data
         run: |
           git config user.name "dashboard-bot"
           git config user.email "dashboard-bot@users.noreply.github.com"
-          git add data.json data.js history.json guide.html
+          git add data.json data.js history.json signals.json guide.html
           git diff --cached --quiet || git commit -m "Update data $(date -u +%F)"
           git pull --rebase -q || true
           git push
