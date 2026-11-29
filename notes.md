@@ -1,5 +1,5 @@
 # My notes (Nifty dashboard)
-Open this from the 📝 My notes button on the dashboard. Newest entries at the top. test
+Open this from the 📝 My notes button on the dashboard. Newest entries at the top. 
 
 HOW I READ THE DASHBOARD
 - Strength / Signal = technical, 1-3 month view. Use the TOP of the list to find what is moving.
