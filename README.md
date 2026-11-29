@@ -168,6 +168,7 @@ As a sanity check, the exhaustion rules were run on random price paths. On rando
 | `backtest.py` | Run on your PC: tests the legacy Signal and the Strength rank on that history; writes `backtest.html` and the tables in `backtest_out/` (factor tables, sweep, report.md) |
 | `signal_history_YYYY.csv` | Generated. Permanent log of every signal change with time and price, one small file per year (the forward test) |
 | `signals.json` | Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels |
+| `notes.txt` | Your own notes (plain text). Opened by "📝 My notes" on the dashboard; "✏ Edit notes" opens GitHub's editor for it. The refresh job never touches it |
 | `README.md` | This document |
 | `guide.html` | Generated from `README.md`. Opened by the "Guide & signal logic ↗" link on the dashboard |
 | `.github/workflows/refresh.yml` | Runs `build_data.py` every weekday at 4:35 PM IST and commits the new data |

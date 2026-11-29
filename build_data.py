@@ -1044,6 +1044,7 @@ GUIDE_TEMPLATE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nifty Trend Dashboard: Guide</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--muted:#6b7686;--line:#e3e7ee;--accent:#2457d6;--code:#eef1f6}
 @media (prefers-color-scheme:dark){:root{--bg:#10141b;--card:#171d27;--ink:#e6eaf1;--muted:#8c97a8;--line:#262e3b;--accent:#7ea2ff;--code:#202836}}

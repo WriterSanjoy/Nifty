@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nifty Trend Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#f6f7f9; --card:#fff; --ink:#1c2330; --muted:#6b7686; --line:#e3e7ee;
@@ -124,7 +125,11 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
 <div class="wrap">
   <div class="head">
     <h1>Nifty Trend Dashboard</h1>
+    <span style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="guide" href="notes.txt" target="_blank" rel="noopener" title="Your notes file (notes.txt in the repo)">📝 My notes ↗</a>
+    <a class="guide" href="https://github.com/WriterSanjoy/Nifty/edit/main/notes.txt" target="_blank" rel="noopener" title="Edit notes.txt on GitHub (sign in once); saving commits it and the site updates in about a minute">✏ Edit notes</a>
     <a class="guide" href="guide.html" target="_blank" rel="noopener" title="Opens the README (all indicator and signal definitions) in a new tab">Guide &amp; signal logic ↗</a>
+    </span>
   </div>
   <div class="layout">
     <div><button class="mini" id="sidetoggle" title="Hide or show the left menu" style="margin-bottom:6px">◀ Menu</button><nav class="side" id="tabs" aria-label="Universe"></nav></div>
