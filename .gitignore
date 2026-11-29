@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+# backtest data lives on your PC only (the hourly files are large and change every run)
+history/
+backtest_out/

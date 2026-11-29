@@ -121,6 +121,9 @@ As a sanity check, the exhaustion rules were run on random price paths. On rando
 | `.gitignore` | Keeps Python cache files out of the repo |
 | `requirements.txt` | Python packages for the daily job (version ranges; pin exact versions once you have a good run) |
 | `fundamentals.json` | Generated. Cached PE, PB, EPS and book value per stock, refreshed about once a day (not on every hourly run) |
+| `fetch_history.py` | Run on your PC: downloads long daily and hourly history into `history/` for the backtest |
+| `backtest.py` | Run on your PC: tests the Signal on that history and writes `backtest.html` |
+| `signal_history_YYYY.csv` | Generated. Permanent log of every signal change with time and price, one small file per year (the forward test) |
 | `signals.json` | Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels |
 | `README.md` | This document |
 | `guide.html` | Generated from `README.md`. Opened by the "Guide & signal logic ↗" link on the dashboard |
@@ -345,3 +348,30 @@ Lists stocks with fresh events: 20/50 crosses (within 5 sessions), golden and de
 - They come from Yahoo's company info, fetched once a day and cached in `fundamentals.json`. If Yahoo fails for some stocks, the previous values are kept; if it fails for more than half, nothing is replaced and a warning shows. Fundamentals never block a build.
 - Yahoo's EPS and book value for Indian companies are sometimes stale, consolidated vs standalone, or missing. Check a few against your own source before relying on them.
 - The Graham number was designed for ordinary companies with tangible assets. For banks, NBFCs, insurers and asset-light businesses the book value is a poor yardstick, so read the gap loosely there. It is a valuation cross-check, not part of the Signal.
+
+## Backtesting the Signal
+
+Steps (on your own PC, in the project folder; Dhan's paid data is not needed):
+
+1. `pip install -r requirements.txt` (once).
+2. `python fetch_history.py` downloads about 15 years of adjusted daily prices for the 100 stocks and the indices, and about 2 years of hourly bars (Yahoo's limit). It saves them under `history/` (about 30 MB, never committed: it is in `.gitignore`). It takes a few minutes. Use `--daily-only` to skip hourly, `--years 10` for a shorter daily history.
+3. `python backtest.py` first runs a self-test that proves the fast bar-by-bar version gives the same labels, scores, exhaustion counts, hourly setups and Signals as the dashboard code on random dates (it stops if not), then writes `backtest.html` and the CSVs in `backtest_out/`. It takes a minute or two.
+4. Open `backtest.html`. To share the result for discussion, send `backtest_out/report.md`.
+5. **Hourly history keeps growing only if you keep downloading it.** Yahoo serves just the last ~730 days of hourly bars, so run `python fetch_history.py --hourly-only` every few months; it merges new bars into what you already have.
+
+What it does: an event study. For each state (Bullish, Bullish and tired, Bearish and tired, and so on, and the full Signal on the hourly window) it takes the first day a stock enters the state and looks at the next 5, 10, 20 and 60 trading days from the next day's open, relative to the average of all stocks over the same days, after a 0.15% round-trip cost. It splits the history into in-sample and out-of-sample (`--split`, default 2020-01-01), checks that nearby threshold values give similar answers, and prints the claims it tests with a plain verdict. The report ends with caveats (survivorship bias, overlap, many tests on one history), which matter as much as the numbers.
+
+What it does not do: it is not a trading simulator (no stops, sizing or exit rules). A good result is a reason to design exits, not proof of a profitable system.
+
+On random price paths the report should find no edge: I checked that on simulated data, which is a useful sanity test of the method itself.
+
+## The permanent signal history (forward test)
+
+Every signal change is appended to `signal_history_<year>.csv` with the time, the stock, the old and new signal, the daily trend, the price at that moment and the reason. It is committed by the workflow. One year is roughly 1 MB or less, so size is not a worry, but you control it:
+
+- To keep everything (default): do nothing.
+- To delete old years automatically, set `HISTORY_KEEP_YEARS = 5` (for example) near the top of the signal-history section in `build_data.py`. Files older than that are removed on the next run.
+- To delete by hand: delete the old `signal_history_20XX.csv` files from the repo. Nothing else depends on them.
+- The build prints a note if the files total more than `HISTORY_WARN_MB` (20 MB).
+
+Because the page's "Signal changes" log keeps only 14 days, this CSV is the long-term record. After some months you can measure what each signal change was followed by, using the logged price, with no look-ahead.

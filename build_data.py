@@ -858,6 +858,46 @@ def apply_fundamentals(rows, fund):
                   "graham_gap": None if g is None or not r["close"] else round((g / r["close"] - 1) * 100, 1)})
 
 
+# --------------------------------------------- permanent signal history (one small CSV per year)
+HISTORY_KEEP_YEARS = None        # None = keep everything. Set e.g. 5 to delete yearly files older than 5 years.
+HISTORY_WARN_MB = 20             # print a warning when all signal_history_*.csv files together exceed this
+HISTORY_COLS = ["t", "symbol", "universe", "from", "to", "label", "px", "why"]
+
+
+def append_signal_history(changes, stamp, folder="."):
+    """Append every signal change to signal_history_<year>.csv. Unlike signals.json (14-day window for the page),
+    this is the permanent record for a forward test: each row has the time, the change and the price at that moment.
+    A year file stays small (roughly 1 MB or less), so it is also easy to delete old years by hand."""
+    import csv
+    import glob
+    import os
+    if changes:
+        path = os.path.join(folder, f"signal_history_{stamp[:4]}.csv")
+        new = not os.path.exists(path)
+        with open(path, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=HISTORY_COLS, extrasaction="ignore")
+            if new:
+                w.writeheader()
+            for c in reversed(changes):               # oldest first
+                w.writerow(c)
+    files = sorted(glob.glob(os.path.join(folder, "signal_history_*.csv")))
+    if HISTORY_KEEP_YEARS:
+        cutoff = int(stamp[:4]) - HISTORY_KEEP_YEARS
+        for fp in files[:]:
+            try:
+                yr = int(os.path.basename(fp)[15:19])
+            except ValueError:
+                continue
+            if yr <= cutoff:
+                os.remove(fp)
+                files.remove(fp)
+                print(f"  note: pruned old signal history {os.path.basename(fp)} (HISTORY_KEEP_YEARS={HISTORY_KEEP_YEARS})")
+    mb = sum(os.path.getsize(fp) for fp in files) / 1e6
+    if mb > HISTORY_WARN_MB:
+        print(f"  note: signal history files total {mb:.1f} MB; set HISTORY_KEEP_YEARS or delete old years")
+    return mb
+
+
 # ------------------------------------------------- safe publish, signal log, alerts
 SIGNALS_FILE = "signals.json"    # last signal per stock + a short log of changes (written only after a good build)
 LOG_DAYS = 14
@@ -901,7 +941,7 @@ def update_signal_log(store, stocks, universes, stamp):
         if old and old["signal"] != s["signal"]:
             changes.append({"t": stamp, "symbol": sym, "universe": s["universe"],
                             "from": old["signal"], "to": s["signal"], "label": s["daily_label"],
-                            "why": s.get("why", "")})
+                            "px": s.get("close"), "why": s.get("why", "")})
     log = store.get("log", [])
     first = not prev
     log = (changes + log)
@@ -1158,6 +1198,7 @@ def main():
         with open(SIGNALS_FILE, "w") as f:
             json.dump(new_store, f, separators=(",", ":"))
         if not changes["first_run"]:
+            append_signal_history(changes["latest"], stamp)
             send_alerts(changes["latest"], stamp)
     print(f"as of {asof}")
     for e in warnings + out["market"]["errors"]:
