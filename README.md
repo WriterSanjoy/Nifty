@@ -168,7 +168,8 @@ As a sanity check, the exhaustion rules were run on random price paths. On rando
 | `backtest.py` | Run on your PC: tests the legacy Signal and the Strength rank on that history; writes `backtest.html` and the tables in `backtest_out/` (factor tables, sweep, report.md) |
 | `signal_history_YYYY.csv` | Generated. Permanent log of every signal change with time and price, one small file per year (the forward test) |
 | `signals.json` | Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels |
-| `notes.txt` | Your own notes (plain text). Opened by "📝 My notes" on the dashboard; "✏ Edit notes" opens GitHub's editor for it. The refresh job never touches it |
+| `notes.html` | Your notes editor. Opened by "📝 My notes" on the dashboard. Type, and it saves to `notes.md` in the repo (needs a GitHub token, see below) |
+| `notes.md` | Your notes (Markdown; emojis and Bengali work). The refresh job never touches it |
 | `README.md` | This document |
 | `guide.html` | Generated from `README.md`. Opened by the "Guide & signal logic ↗" link on the dashboard |
 | `.github/workflows/refresh.yml` | Runs `build_data.py` every weekday at 4:35 PM IST and commits the new data |
@@ -421,3 +422,11 @@ Every signal change is appended to `signal_history_<year>.csv` with the time, th
 - The build prints a note if the files total more than `HISTORY_WARN_MB` (20 MB).
 
 Because the page's "Signal changes" log keeps only 14 days, this CSV is the long-term record. After some months you can measure what each signal change was followed by, using the logged price, with no look-ahead.
+
+## Notes page
+
+`notes.html` is a simple editor that saves into `notes.md` through the GitHub API. It shows your last local copy instantly, then fetches the repo copy, and it never overwrites what you are typing. It saves 15 seconds after you stop typing, when you switch tabs, on **Save** or Ctrl+S.
+
+First time: click ⚙ and paste a **fine-grained GitHub token** limited to this repo with *Contents: Read and write*. The token lives only in that browser's localStorage and goes only to api.github.com; do not use a broad token. Without a token the page is read-only. If the file was edited elsewhere you get a "Keep mine / Load theirs" choice instead of a silent overwrite.
+
+`vercel.json` has an `ignoreCommand`, so a commit that changes only `notes.md` does not trigger a new Vercel deploy (the page reads and writes through the API, so it does not need one).

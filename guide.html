@@ -335,8 +335,12 @@ a{color:var(--accent)}
 <td>Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels</td>
 </tr>
 <tr>
-<td><code>notes.txt</code></td>
-<td>Your own notes (plain text). Opened by "📝 My notes" on the dashboard; "✏ Edit notes" opens GitHub's editor for it. The refresh job never touches it</td>
+<td><code>notes.html</code></td>
+<td>Your notes editor. Opened by "📝 My notes" on the dashboard. Type, and it saves to <code>notes.md</code> in the repo (needs a GitHub token, see below)</td>
+</tr>
+<tr>
+<td><code>notes.md</code></td>
+<td>Your notes (Markdown; emojis and Bengali work). The refresh job never touches it</td>
 </tr>
 <tr>
 <td><code>README.md</code></td>
@@ -752,7 +756,11 @@ python build_data.py
 <li>To delete by hand: delete the old <code>signal_history_20XX.csv</code> files from the repo. Nothing else depends on them.</li>
 <li>The build prints a note if the files total more than <code>HISTORY_WARN_MB</code> (20 MB).</li>
 </ul>
-<p>Because the page's "Signal changes" log keeps only 14 days, this CSV is the long-term record. After some months you can measure what each signal change was followed by, using the logged price, with no look-ahead.</p></article></div>
+<p>Because the page's "Signal changes" log keeps only 14 days, this CSV is the long-term record. After some months you can measure what each signal change was followed by, using the logged price, with no look-ahead.</p>
+<h2 id="notes-page">Notes page</h2>
+<p><code>notes.html</code> is a simple editor that saves into <code>notes.md</code> through the GitHub API. It shows your last local copy instantly, then fetches the repo copy, and it never overwrites what you are typing. It saves 15 seconds after you stop typing, when you switch tabs, on <strong>Save</strong> or Ctrl+S.</p>
+<p>First time: click ⚙ and paste a <strong>fine-grained GitHub token</strong> limited to this repo with <em>Contents: Read and write</em>. The token lives only in that browser's localStorage and goes only to api.github.com; do not use a broad token. Without a token the page is read-only. If the file was edited elsewhere you get a "Keep mine / Load theirs" choice instead of a silent overwrite.</p>
+<p><code>vercel.json</code> has an <code>ignoreCommand</code>, so a commit that changes only <code>notes.md</code> does not trigger a new Vercel deploy (the page reads and writes through the API, so it does not need one).</p></article></div>
 <script>
 (function(){
   var doc = document.getElementById('doc'), hs = doc.querySelectorAll('h2');

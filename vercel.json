@@ -1,7 +1,15 @@
 {
   "cleanUrls": false,
   "headers": [
-    { "source": "/(data.js|data.json|history.json|guide.html|index.html)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }] }
-  ]
+    {
+      "source": "/(data.js|data.json|history.json|guide.html|index.html)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)notes.md'"
 }

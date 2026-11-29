@@ -1,0 +1,24 @@
+# My notes (Nifty dashboard)
+Open this from the 📝 My notes button on the dashboard. Newest entries at the top.
+
+HOW I READ THE DASHBOARD
+- Strength / Signal = technical, 1-3 month view. Use the TOP of the list to find what is moving.
+- For value ideas, look at the BOTTOM of the list, then check the fundamentals (PE, Fwd PE, PB, Graham gap) and the business story.
+- Graham is not meaningful for companies with tiny earnings (e.g. Eternal).
+
+TEMPLATE (copy for each idea)
+YYYY-MM-DD  SYMBOL   Strength __  Signal ____
+  Why I like it:
+  Entry / size:
+  Wrong if (price or event):
+  Review on:
+
+2026-11-29  ETERNAL  Strength 97  Signal BUY
+  Why: strong momentum, near 52w high; valuation stretched (PE ~685, earnings tiny).
+  Entry / size: small; add on dips toward 20/50 DMA (~340-348).
+  Wrong if: close below supertrend (~346).
+
+2026-11-29  MUTHOOTFIN  Strength 4  Signal AVOID
+  Why: cheap (PE 8.6, Fwd PE 7.9), thesis: gold ~37% below ATH. Downtrend still intact.
+  Entry / size: start small; add when price reclaims 50 DMA (~2,665) and supertrend turns up.
+  Wrong if: falls below recent low (~2,330). Check gold price and loan growth.

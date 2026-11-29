@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My notes</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1c2330;--muted:#6b7686;--line:#e3e7ee;--accent:#2457d6;--ok:#0f8a4b;--bad:#c62f3b}
+@media (prefers-color-scheme:dark){:root{--bg:#10141b;--card:#171d27;--ink:#e6eaf1;--muted:#8c97a8;--line:#262e3b;--accent:#7ea2ff;--ok:#3ecf84;--bad:#ff6b77}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;flex-direction:column;height:100vh}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+.bar h1{font-size:16px;margin:0;margin-right:auto}
+button,a.btn{font:inherit;font-size:13px;font-weight:600;padding:5px 12px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+button:hover,a.btn:hover{border-color:var(--accent)}
+#status{font-size:12px;color:var(--muted)}#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+#cfg{padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#cfg label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:3px}
+#cfg input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+#cfg .help{grid-column:1/-1;font-size:12px;color:var(--muted)}
+#conf{padding:8px 16px;font-size:13px;background:var(--card);border-bottom:1px solid var(--bad);color:var(--bad)}
+textarea{flex:1;width:100%;border:0;outline:0;resize:none;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans Bengali",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;tab-size:4}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>📝 My notes</h1>
+  <span id="status">Loading…</span>
+  <button id="save" title="Save to GitHub now (Ctrl+S)">Save</button>
+  <button id="gear" title="GitHub settings">⚙</button>
+  <a class="btn" href="index.html">← Dashboard</a>
+</div>
+<div id="cfg" hidden>
+  <label>Repo (owner/name)<input id="c-repo" placeholder="WriterSanjoy/Nifty"></label>
+  <label>Branch<input id="c-branch" placeholder="main"></label>
+  <label>Notes file path<input id="c-path" placeholder="notes.md"></label>
+  <label>GitHub token<input id="c-token" type="password" placeholder="github_pat_…"></label>
+  <div class="help">Create a <b>fine-grained token</b> at GitHub → Settings → Developer settings, limited to this one repo with <b>Contents: Read and write</b>. It is stored only in this browser (localStorage) and sent only to api.github.com. Without a token the page still opens your notes read-only from the site, and edits stay in this browser.
+  <button id="c-ok" style="margin-left:8px">Save settings</button></div>
+</div>
+<div id="conf" hidden></div>
+<textarea id="t" placeholder="Write your notes here…" spellcheck="false" disabled></textarea>
+<script>
+(function(){
+  const $=s=>document.querySelector(s);
+  const CFG_KEY='nifty_notes_cfg_v1', CACHE_KEY='nifty_notes_cache_v1', IDLE_MS=15000;
+  let cfg={repo:'WriterSanjoy/Nifty',branch:'main',path:'notes.md',token:''};
+  try{ Object.assign(cfg, JSON.parse(localStorage.getItem(CFG_KEY)||'{}')); }catch(e){}
+  let sha=null, baseText='', dirty=false, timer=null, saving=false, typedSinceLoad=false;
+  const t=$('#t');
+  const status=(msg,cls)=>{ const el=$('#status'); el.textContent=msg; el.className=cls||''; };
+  const api=()=>`https://api.github.com/repos/${cfg.repo}/contents/${cfg.path.split('/').map(encodeURIComponent).join('/')}`;
+  const hdr=()=>({Accept:'application/vnd.github+json',Authorization:'Bearer '+cfg.token});
+  const b64=s=>{ const b=new TextEncoder().encode(s); let x=''; b.forEach(c=>x+=String.fromCharCode(c)); return btoa(x); };
+  const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+  const cacheGet=()=>{ try{return JSON.parse(localStorage.getItem(CACHE_KEY)||'null');}catch(e){return null;} };
+  const cachePut=v=>{ try{localStorage.setItem(CACHE_KEY,JSON.stringify(v));}catch(e){} };
+
+  async function loadRemote(){
+    if(!cfg.token){                                           // read-only fallback: the file as deployed
+      try{ const r=await fetch(cfg.path+'?t='+Date.now(),{cache:'no-store'}); if(r.ok){ const txt=await r.text(); if(!typedSinceLoad && !(cacheGet()||{}).dirty) t.value=txt; baseText=txt; } }catch(e){}
+      status('Read-only: add a GitHub token in ⚙ to save to the repo.'); return;
+    }
+    try{
+      const r=await fetch(api()+'?ref='+encodeURIComponent(cfg.branch)+'&t='+Date.now(),{headers:hdr(),cache:'no-store'});
+      if(r.status===404){ sha=null; baseText=''; status('File not found yet; it will be created on first save.'); return; }
+      if(!r.ok) throw new Error('GitHub said '+r.status);
+      const j=await r.json(); sha=j.sha; const txt=unb64(j.content); baseText=txt;
+      const c=cacheGet();
+      if(c && c.dirty && c.text!==txt){ t.value=c.text; dirty=true; status('Unsaved local edits restored. Saving…'); schedule(); }
+      else if(!typedSinceLoad){ t.value=txt; status('Loaded from GitHub','ok'); }
+      else status('Loaded; your new typing was kept.');
+    }catch(e){ status('Could not reach GitHub ('+e.message+'). Working from the local copy.','bad'); }
+  }
+
+  async function save(force){
+    if(!cfg.token){ status('Add a GitHub token in ⚙ to save to the repo.','bad'); return; }
+    if(saving) return; if(!dirty && !force) return;
+    clearTimeout(timer); saving=true; status('Saving…');
+    const text=t.value;
+    try{
+      const body={message:'Update notes',content:b64(text),branch:cfg.branch}; if(sha) body.sha=sha;
+      const r=await fetch(api(),{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hdr()),body:JSON.stringify(body)});
+      if(r.status===409||r.status===422){ conflict(); saving=false; return; }
+      if(!r.ok) throw new Error('GitHub said '+r.status+(r.status===401||r.status===403||r.status===404?' (check token and repo in ⚙)':''));
+      const j=await r.json(); sha=j.content.sha; baseText=text;
+      dirty = t.value!==text; cachePut({text:t.value,dirty});
+      status('Saved '+new Date().toLocaleTimeString(),'ok'); $('#conf').hidden=true;
+      if(dirty) schedule();
+    }catch(e){ status('Not saved: '+e.message+'. Your text is safe in this browser.','bad'); }
+    saving=false;
+  }
+
+  async function conflict(){
+    const c=$('#conf'); c.hidden=false;
+    c.innerHTML='The notes file changed on GitHub since you opened it (edited elsewhere). <button id="k-mine">Keep mine (overwrite)</button> <button id="k-theirs">Load theirs (discard mine)</button>';
+    status('Not saved: conflict','bad');
+    $('#k-mine').onclick=async()=>{ try{ const r=await fetch(api()+'?ref='+encodeURIComponent(cfg.branch)+'&t='+Date.now(),{headers:hdr(),cache:'no-store'}); if(r.ok) sha=(await r.json()).sha; }catch(e){} c.hidden=true; save(true); };
+    $('#k-theirs').onclick=async()=>{ c.hidden=true; dirty=false; cachePut({text:'',dirty:false}); typedSinceLoad=false; await loadRemote(); };
+  }
+
+  function schedule(){ clearTimeout(timer); timer=setTimeout(()=>save(false),IDLE_MS); }
+
+  t.addEventListener('input',()=>{
+    typedSinceLoad=true; dirty=true; cachePut({text:t.value,dirty:true});
+    status(cfg.token?'Unsaved (auto-saves after '+IDLE_MS/1000+' s idle)':'Unsaved (local only)'); schedule();
+  });
+  $('#save').onclick=()=>save(true);
+  document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){ e.preventDefault(); save(true); } });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden && dirty) save(false); });
+  window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
+
+  $('#gear').onclick=()=>{ $('#cfg').hidden=!$('#cfg').hidden; };
+  const fill=()=>{ $('#c-repo').value=cfg.repo; $('#c-branch').value=cfg.branch; $('#c-path').value=cfg.path; $('#c-token').value=cfg.token; };
+  fill();
+  $('#c-ok').onclick=()=>{
+    cfg={repo:$('#c-repo').value.trim()||'WriterSanjoy/Nifty',branch:$('#c-branch').value.trim()||'main',path:$('#c-path').value.trim()||'notes.md',token:$('#c-token').value.trim()};
+    try{localStorage.setItem(CFG_KEY,JSON.stringify(cfg));}catch(e){}
+    $('#cfg').hidden=true; sha=null; loadRemote();
+  };
+
+  // local-first: show the cached copy instantly, then reconcile with GitHub
+  const c=cacheGet(); if(c && typeof c.text==='string'){ t.value=c.text; dirty=!!c.dirty; }
+  t.disabled=false; t.focus();
+  if(!cfg.token) $('#cfg').hidden=false;
+  loadRemote();
+})();
+</script>
+</body>
+</html>
