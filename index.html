@@ -69,6 +69,14 @@ table.h{min-width:1500px}
 th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:pointer;position:sticky;top:0;z-index:3;background:var(--card);user-select:none;box-shadow:inset 0 -1px 0 var(--line)}
 th:first-child,td:first-child{text-align:left}
+th.sorted{color:var(--ink);box-shadow:inset 0 -2px 0 var(--accent)}
+th .lv{font-size:9px;font-weight:700;margin-left:2px;padding:0 4px;border-radius:8px;background:var(--accent);color:#fff;vertical-align:super}
+.sortbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12px;color:var(--muted);margin:4px 0 6px}
+.sortbar b{color:var(--ink)}
+.sortbar .chip{border:1px solid var(--line);border-radius:12px;padding:1px 9px;background:var(--card);color:var(--ink)}
+.sortbar label{display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.stren{display:inline-block;min-width:34px;padding:1px 6px;border-radius:5px;font-weight:700;text-align:center}
+.stren.hi{background:var(--bull-bg);color:var(--bull)}.stren.lo{background:var(--bear-bg);color:var(--bear)}.stren.mid{color:var(--ink)}
 /* frozen header row and first column (symbol) while scrolling the table */
 .tablewrap th:first-child{left:0;z-index:5}
 .tablewrap td:first-child{position:sticky;left:0;z-index:2;background:var(--card);box-shadow:inset -1px 0 0 var(--line)}
@@ -143,11 +151,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
             <button class="csv" data-t="tbl">⬇ CSV</button>
             <input id="q" placeholder="Search symbol" size="14">
           </div>
+          <div class="sortbar" id="sbar"></div>
           <div class="tablewrap"><table id="tbl"></table></div>
         </div>
         <!-- hourly view -->
         <div id="hourly-view" hidden>
           <div class="controls" id="hcontrols"></div>
+          <div class="sortbar" id="hsbar"></div>
           <div class="tablewrap"><table id="htbl" class="h"></table></div>
         </div>
       </section>
@@ -163,7 +173,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>V</b> – Volume (−1 to +1): OBV above its 20-day average, plus a volume-confirmed move (volume ≥ 1.2× average on an up or down day).</div>
         <div><b>20/50 and 50/200</b>: ▲ means the faster DMA is above the slower one; the number is sessions since the last cross.</div>
         <div><b>RS rank</b> (0–100): 3-month return vs the tab's own index, ranked within that tab's 50 stocks. 80+ is a leader, 20 or below a laggard.</div>
-        <div><b>Signal</b>: one combined call per stock (BUY, WATCH, HOLD, WAIT, REDUCE, AVOID), explained on the 1-Hour tab. Hover a badge for the reason.</div>
+        <div><b>Strength</b> (0–100): each stock is ranked across all 100 stocks on four slow measures (12-1 month return, 6-month return, height above the 52-week low, price vs 200 DMA). The four ranks are averaged and ranked again. 80+ is the top fifth.</div>
+        <div><b>Signal</b>: BUY = Strength 80+, HOLD = 60–79, WAIT = 20–59, AVOID = under 20. It is a ranking of strength, not a sell or timing call. Hover a badge for the reason. See "How reliable is this Signal?" on the Summary tab.</div>
         <div><b>Fisher / Exh</b>: Fisher transform value and direction, and the number of exhaustion flags. For a Bullish or Neutral stock the flags show a tiring up-move (RSI rolled over from a high, Fisher turned down after a peak, ADX 40+ and no longer rising); for a Bearish stock they show a tiring down-move (RSI bounced from a low, Fisher turned up after a low, ADX 40+ and no longer rising). Two or more = exhausted.</div>
         <div><b>From 52wH / 52wL %</b>: distance from the 52-week high (below) and low (above).</div>
         <div><b>PE, Fwd PE, PB</b>: trailing and forward price/earnings and price/book from Yahoo. Refreshed about once a day. A blank means Yahoo has no figure (for example, negative earnings).</div>
@@ -211,9 +222,61 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', manage:'Add / backup'};
   const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
   let sub = subsFor(tab).includes(hp[1]) ? hp[1] : subsFor(tab)[0];
-  let filter='All', query='', sortKey='score', sortDir=-1;
-  let hMine=false, hUni='All', hSetup='All', hSig='All', hq='', hSortKey='sig_rank', hSortDir=1;
+  let filter='All', query='';
+  let hMine=false, hUni='All', hSetup='All', hSig='All', hq='';
   const SIGNALS = ['BUY','WATCH','HOLD','WAIT','REDUCE','AVOID'];
+  const LEGACY = (D.signal_model||'strength')==='legacy';
+  const strenCell = s => s.strength==null ? '<span class="none">–</span>' : `<span class="stren ${s.strength>=80?'hi':s.strength<20?'lo':'mid'}" title="Strength 0-100: where this stock ranks on 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA (all 100 stocks)">${s.strength}</span>`;
+  // ---- Excel-style multi-column sort: levels = [{k, d}] (d: 1 ascending, -1 descending)
+  const ASC_FIRST = ['symbol','universe','state','setup','sig_rank'];
+  const SORTS = {d:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]},
+                 h:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]}};
+  function sortCmp(k, a, b){
+    if(k==='sig_rank') return sigRank(a)-sigRank(b);
+    if(k==='setup') return setupRank(a)-setupRank(b);
+    const kk = k==='label' ? 'score' : k;
+    const x=a[kk], y=b[kk];
+    if(typeof x==='string' || typeof y==='string') return String(x??'').localeCompare(String(y??''));
+    return x-y;
+  }
+  function sortRows(rows, lv){
+    rows.sort((a,b)=>{
+      for(const l of lv){
+        const kk = l.k==='label' ? 'score' : l.k;
+        const xn = a[kk]==null, yn = b[kk]==null;
+        if(xn||yn){ if(xn&&yn) continue; return xn?1:-1; }          // blanks always last
+        const c = l.d*sortCmp(l.k,a,b); if(c) return c;
+      }
+      return ((b.strength??-1)-(a.strength??-1)) || String(a.symbol).localeCompare(b.symbol);   // quiet final tie-break
+    });
+  }
+  function clickSort(st, k, add){
+    const i = st.lv.findIndex(l=>l.k===k);
+    if(add || st.multi){
+      if(i>=0) st.lv[i].d*=-1; else st.lv.push({k, d: ASC_FIRST.includes(k)?1:-1});
+    } else if(i>=0 && st.lv.length===1) st.lv[0].d*=-1;
+    else st.lv=[{k, d: ASC_FIRST.includes(k)?1:-1}];
+  }
+  function sortHead(st, c){
+    const i = c[0] ? st.lv.findIndex(l=>l.k===c[0]) : -1;
+    const mark = i<0 ? '' : (st.lv[i].d<0?' ↓':' ↑') + (st.lv.length>1?`<span class="lv">${i+1}</span>`:'');
+    return `<th data-k="${c[0]||''}" class="${i>=0?'sorted':''}" title="${c[4]||''}${c[0]?' · click to sort, Shift+click to add a sort level':''}">${c[1]}${mark}</th>`;
+  }
+  function sortBar(el, st, colsArr, redraw){
+    const name = k => (colsArr.find(c=>c[0]===k)||[0,k])[1];
+    el.innerHTML = `<b>Sorted by</b> ` + st.lv.map((l,i)=>`<span class="chip">${st.lv.length>1?(i+1)+' · ':''}${name(l.k)} ${l.d<0?'↓ high to low':'↑ low to high'}</span>`).join(' ') +
+      ` <button class="mini" data-a="clear">Reset</button>` +
+      `<label title="Turn on to add sort levels by tapping headers, for phones without a Shift key"><input type="checkbox" data-a="multi" ${st.multi?'checked':''}> Multi-sort</label>` +
+      `<span>Tip: Shift+click a header to add another sort level (like Excel). Click it again to flip that level.</span>`;
+    el.querySelector('[data-a=clear]').onclick = ()=>{ st.lv = st.def.map(x=>({...x})); st.multi=false; redraw(); };
+    el.querySelector('[data-a=multi]').onchange = e=>{ st.multi = e.target.checked; redraw(); };
+  }
+  function wireSort(tblSel, st, redraw){
+    document.querySelectorAll(tblSel+' th').forEach(th=>th.onclick=e=>{
+      const k=th.dataset.k; if(!k) return;
+      clickSort(st, k, e.shiftKey); redraw();
+    });
+  }
   const sigRank = s => { const i = SIGNALS.indexOf(s.signal); return i<0 ? 99 : i; };
   const sigBadge = s => s.signal ? `<span class="sig sig-${s.signal}" title="${esc(s.why||'')}">${s.signal}</span>` : '<span class="none">–</span>';
 
@@ -327,6 +390,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   // ---------------------------------------------------------------- daily tabs
+  function reliabilityCard(){
+    if(LEGACY) return `<div class="card wide"><h2>How reliable is this Signal?</h2><div class="none">The older exhaustion-based Signal is switched on. A backtest on 2012–2026 data did not support its REDUCE, WATCH ↺ and BUY ↺ calls, so treat them as information only.</div></div>`;
+    return `<div class="card wide"><h2>How reliable is this Signal?</h2>
+      <div class="row"><span>Top fifth by Strength (BUY), next 20 trading days</span><b class="up">+0.54% vs the average stock</b></div>
+      <div class="row"><span>Weakest fifth</span><b class="dn">−0.24%</b></div>
+      <div class="row"><span>Spread, top minus weakest (20 / 60 days)</span><b>+0.75% / +2.43%</b></div>
+      <div class="row"><span>Years the top fifth beat the weakest fifth</span><b>11 of 15</b></div>
+      <div class="none" style="font-size:12px;margin-top:6px">From a backtest of these 100 stocks, 2012–2026, entry at the next open, costs included. The edge is modest and was weak or negative in 2024–2026. The stock list is today's, which flatters momentum (survivorship bias). The test found no reliable exit signal and no hourly timing edge, so Strength says which stocks are strong, not when to buy or sell. Past results are not advice. Details in the Guide and the backtest report.</div></div>`;
+  }
   function renderTop(){
     const u = D.universes[tab], S = u.stocks, I = u.index, B = u.breadth;
     $('#meta').textContent = `${u.name} · as of ${D.asof} close · generated ${D.generated_at} · ${S.length} stocks · constituents: ${u.source}` +
@@ -360,6 +432,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div class="row"><span>Neutral</span><b>${B.neutral}</b></div>
         <div class="row"><span>Bearish</span><b class="dn">${B.bearish}</b></div></div>`;
     }
+    top += reliabilityCard();
     if(tab===keys[0]) top += marketCards();
     else top += `<div class="card"><h2>Market context</h2><span class="none">India VIX, Nifty options (PCR, OI) and FII/DII flows are market-wide and shown on the ${D.universes[keys[0]].name} tab.</span></div>`;
 
@@ -375,8 +448,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
     ['close','Close',s=>fmt(s.close),'',''],
     ['chg1d','1d %',s=>`<span class="${sign(s.chg1d)}">${s.chg1d>0?'+':''}${fmt(s.chg1d)}</span>`,'',''],
-    ['score','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
-    ['sig_rank','Signal',s=>sigBadge(s),'c','One combined call from the daily trend, the daily exhaustion checks and the hourly setup. Hover a badge for the reason'],
+    ['label','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
+    ['strength','Strength',strenCell,'c','Strength 0-100: 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA, each ranked across all 100 stocks, averaged and re-ranked. 80+ = BUY. Hover a number for the definition'],
+    ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
     ['score','Score',s=>fmt(s.score),'','Overall score = 50% T + 30% M + 20% V'],
     ['trend','T',s=>fmt(s.trend,1),'','Trend: DMAs, supertrend, ADX'],
     ['mom','M',s=>fmt(s.mom,1),'','Momentum: RSI and MFI'],
@@ -409,18 +483,11 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     let rows = S.filter(s =>
       (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : s.label===filter)) &&
       s.symbol.toLowerCase().includes(query));
-    rows.sort((a,b)=>{
-      const x=a[sortKey], y=b[sortKey];
-      if(typeof x==='string') return sortDir*x.localeCompare(y);
-      return sortDir*((x??-1e9)-(y??-1e9));
-    });
-    $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>`<th data-k="${c[0]||''}" title="${c[4]}">${c[1]}${(c[0]===sortKey&&c[1]!=='Trend')?(sortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr></thead><tbody>'+
+    sortRows(rows, SORTS.d.lv);
+    $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>sortHead(SORTS.d,c)).join('')+'</tr></thead><tbody>'+
       rows.map(s=>'<tr>'+cols.map(c=>`<td class="${c[3]}">${c[2](s)}</td>`).join('')+'</tr>').join('')+'</tbody>';
-    document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{
-      const k=th.dataset.k; if(!k) return;
-      if(sortKey===k) sortDir*=-1; else {sortKey=k; sortDir=(k==='symbol')?1:-1;}
-      renderTable();
-    });
+    sortBar($('#sbar'), SORTS.d, cols, renderTable);
+    wireSort('#tbl', SORTS.d, renderTable);
   }
 
   // ---------------------------------------------------------------- 1-hour tab
@@ -437,7 +504,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       `<button data-u="All" class="on">All ${total}</button>` +
       uniKeys.map(k=>`<button data-u="${k}">${esc(uniName(k))} ${HD.stocks.filter(s=>s.universe===k).length}</button>`).join('') +
       `<button id="hmine">★ Mine</button><button class="csv" data-t="htbl">⬇ CSV</button>` +
-      `<span class="sep"></span><select id="hsig"><option value="All">All signals</option>` + SIGNALS.map(s=>`<option>${s}</option>`).join('') +
+      `<span class="sep"></span><select id="hsig"><option value="All">All signals</option>` + SIGNALS.filter(g=>HD.stocks.some(s=>s.signal===g)).map(s=>`<option>${s}</option>`).join('') +
       `</select><select id="hsetup"><option value="All">All setups</option>` +
       SETUP_ORDER.map(s=>`<option>${s}</option>`).join('') + `</select>` +
       `<input id="hq" placeholder="Search symbol" size="14">`;
@@ -451,13 +518,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     $('#hq').oninput = e=>{ hq=e.target.value.trim().toLowerCase(); renderHourlyTable(); };
     const p = HD.params || {}, dp = D.params || {};
     $('#hlegend').innerHTML = [
-      `<div><b>Signal</b> is the one-line call per stock. It combines the daily trend label, the daily exhaustion checks and the hourly setup. Where they disagree, the daily exhaustion checks win: an hourly re-entry inside an exhausted daily move is not a buy.</div>`,
+      `<div><b>Signal</b> comes from the daily Strength rank: BUY = 80+, HOLD = 60–79, WAIT = 20–59, AVOID = under 20. The hourly setup is added as a timing note only, because the backtest found no reliable edge in hourly timing.</div>`,
       `<div><b>Exhaustion checks</b> (daily, 0 to 3 flags). Bullish or Neutral stock, a tiring up-move: RSI peaked at ${dp.rsi_hot}+ in the last ${dp.rsi_look} sessions and is now ${dp.rsi_move}+ points lower; Fisher (${dp.fisher_len}) turned down after peaking at ${dp.fisher_hi}+; ADX at ${dp.adx_mature}+ and no longer rising.</div>`,
       `<div><b>Exhaustion on a Bearish stock</b>, a tiring down-move (a possible bottom): RSI fell to ${dp.rsi_cold} or lower and is now ${dp.rsi_move}+ points higher; Fisher turned up after a low of −${dp.fisher_hi} or lower; ADX at ${dp.adx_mature}+ and no longer rising. Two or more flags = exhausted on either side.</div>`,
-      `<div><b>BUY</b>: daily Bullish, 0 flags, hourly Re-entry trigger. <b>↺ BUY (early reversal)</b>: daily Bearish with 2+ flags, hourly trend Up and price back above the daily 20 DMA. Counter-trend, higher risk.</div>`,
-      `<div><b>WATCH</b>: daily Bullish, 0 flags, hourly still in a Pullback; or <b>↺</b> daily Bearish with 2+ flags but the turn is not confirmed yet (a base may be forming).</div>`,
-      `<div><b>HOLD</b>: daily Bullish, no fresh entry signal (includes a single flag). <b>WAIT</b>: no daily trend, hourly trend down, or Bullish with 2+ flags.</div>`,
-      `<div><b>REDUCE</b>: daily Bullish with 2+ flags and the hourly trend turning down. <b>AVOID</b>: daily Bearish with fewer than 2 flags. There is no sell or short signal.</div>`,
+      ...(LEGACY?[      `<div><b>BUY</b>: daily Bullish, 0 flags, hourly Re-entry trigger. <b>↺ BUY (early reversal)</b>: daily Bearish with 2+ flags, hourly trend Up and price back above the daily 20 DMA. Counter-trend, higher risk.</div>`]:[]),
+      ...(LEGACY?[      `<div><b>WATCH</b>: daily Bullish, 0 flags, hourly still in a Pullback; or <b>↺</b> daily Bearish with 2+ flags but the turn is not confirmed yet (a base may be forming).</div>`]:[]),
+      ...(LEGACY?[      `<div><b>HOLD</b>: daily Bullish, no fresh entry signal (includes a single flag). <b>WAIT</b>: no daily trend, hourly trend down, or Bullish with 2+ flags.</div>`]:[]),
+      ...(LEGACY?[      `<div><b>REDUCE</b>: daily Bullish with 2+ flags and the hourly trend turning down. <b>AVOID</b>: daily Bearish with fewer than 2 flags. There is no sell or short signal.</div>`]:[]),
       `<div><b>Setup</b> combines the daily trend label (Nifty 50 / Next 50 tabs) with the hourly state.</div>`,
       `<div><b>Re-entry trigger</b>: daily Bullish and the hourly supertrend turned up within the last ${p.fresh} bars (about one session).</div>`,
       `<div><b>Pullback</b>: daily Bullish, hourly supertrend still up, price below the hourly ${p.ema_fast} EMA and hourly RSI under ${p.pull_rsi}. A dip inside an uptrend to watch for a trigger.</div>`,
@@ -475,7 +542,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
     $('#meta').textContent = `1-Hour timing · last completed bar started ${HD.last_bar} IST · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
       (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
-    let top = changesCard(null);
+    let top = changesCard(null) + reliabilityCard();
     Object.keys(HD.indices).forEach(k=>{
       const I = HD.indices[k];
       top += `<div class="card"><h2>${esc(I.name)} · hourly</h2>
@@ -489,11 +556,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         ${spark(I.spark,260,40).replace('class="sp"','class="fl"')}</div>`;
     });
     const where = hUni==='All' ? '' : ' · '+esc(uniName(hUni));
-    top += `<div class="card wide"><h2>Signals right now${where}</h2>` + ['BUY','WATCH','REDUCE'].map(g=>{
-      const names = rows.filter(s=>s.signal===g).sort((a,b)=>b.daily_score-a.daily_score).map(s=>s.symbol + (s.daily_label==='Bearish' ? ' ↺' : ''));
+    const grp = LEGACY ? ['BUY','WATCH','REDUCE'] : ['BUY'];
+    const rest = LEGACY ? ['HOLD','WAIT','AVOID'] : ['HOLD','WAIT','AVOID'];
+    top += `<div class="card wide"><h2>Signals right now${where}</h2>` + grp.map(g=>{
+      const names = rows.filter(s=>s.signal===g).sort((a,b)=>(b.strength??b.daily_score)-(a.strength??a.daily_score)).map(s=>s.symbol + (LEGACY && s.daily_label==='Bearish' ? ' ↺' : ''));
       return `<div class="ev"><span class="t"><span class="sig sig-${g}">${g}</span> <span class="none">${names.length}</span></span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
-    }).join('') + `<div class="ev"><span class="t none">HOLD · WAIT · AVOID</span><span class="s none">${['HOLD','WAIT','AVOID'].map(g=>rows.filter(s=>s.signal===g).length).join(' · ')} stocks. Use the signal filter below to list them.</span></div>` +
-      (rows.some(s=>s.daily_label==='Bearish' && (s.signal==='BUY'||s.signal==='WATCH')) ? `<div class="ev"><span class="t none">↺</span><span class="s none">Counter-trend bottoming setup: the daily trend is still Bearish and the down-move looks exhausted. Higher risk than the others.</span></div>` : '') + `</div>`;
+    }).join('') + `<div class="ev"><span class="t none">${rest.join(' · ')}</span><span class="s none">${rest.map(g=>rows.filter(s=>s.signal===g).length).join(' · ')} stocks. Use the signal filter below to list them.</span></div>` +
+      (LEGACY && rows.some(s=>s.daily_label==='Bearish' && (s.signal==='BUY'||s.signal==='WATCH')) ? `<div class="ev"><span class="t none">↺</span><span class="s none">Counter-trend bottoming setup: the daily trend is still Bearish and the down-move looks exhausted. Higher risk than the others.</span></div>` : '') + `</div>`;
     const groups = ['Re-entry trigger','Pullback','Early warning','Extended','Bounce in downtrend'];
     top += `<div class="card wide"><h2>Hourly setups (before the daily exhaustion check)${where}</h2>` + groups.map(g=>{
       const names = rows.filter(s=>s.setup===g).sort((a,b)=>b.daily_score-a.daily_score).map(s=>s.symbol);
@@ -505,7 +574,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const hcols = [
     ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
     ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
-    ['sig_rank','Signal',s=>sigBadge(s),'c','One combined call from the daily trend, the daily exhaustion checks and the hourly setup'],
+    ['strength','Strength',strenCell,'c','Strength 0-100 from the daily slow-momentum rank across all 100 stocks. 80+ = BUY'],
+    ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. The hourly setup is shown as a timing note only'],
     [null,'Why',s=>esc(s.why||''),'why','Reason for the signal'],
     ['daily_score','Daily',s=>`<span class="badge ${s.daily_label}">${s.daily_label}</span>`,'c','Daily trend label from the Nifty 50 / Next 50 tabs; sorts by daily score'],
     ['setup','Setup',s=>`<span class="badge ${SETUP_CLS[s.setup]||'Neutral'}">${s.setup}</span>`,'c','Daily trend combined with the hourly state; see the legend below'],
@@ -529,23 +599,12 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     let rows = HD.stocks.filter(s =>
       (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) && (!hMine || MSET.has(s.symbol)) &&
       s.symbol.toLowerCase().includes(hq));
-    rows.sort((a,b)=>{
-      if(hSortKey==='setup' || hSortKey==='sig_rank'){
-        const rk = hSortKey==='setup' ? setupRank : sigRank;
-        const d = hSortDir*(rk(a)-rk(b)); return d || (b.daily_score-a.daily_score);
-      }
-      const x=a[hSortKey], y=b[hSortKey];
-      if(typeof x==='string') return hSortDir*x.localeCompare(y);
-      return hSortDir*((x??-1e9)-(y??-1e9));
-    });
-    $('#htbl').innerHTML = '<thead><tr>'+hcols.map(c=>`<th data-k="${c[0]||''}" title="${c[4]}">${c[1]}${c[0]===hSortKey?(hSortDir<0?' ↓':' ↑'):''}</th>`).join('')+'</tr></thead><tbody>'+
+    sortRows(rows, SORTS.h.lv);
+    $('#htbl').innerHTML = '<thead><tr>'+hcols.map(c=>sortHead(SORTS.h,c)).join('')+'</tr></thead><tbody>'+
       (rows.length ? rows.map(s=>'<tr>'+hcols.map(c=>`<td class="${c[3]}">${c[2](s)}</td>`).join('')+'</tr>').join('')
                    : `<tr><td colspan="${hcols.length}" class="none" style="text-align:center;padding:18px">No stocks match this filter.</td></tr>`) + '</tbody>';
-    document.querySelectorAll('#htbl th').forEach(th=>th.onclick=()=>{
-      const k=th.dataset.k; if(!k) return;
-      if(hSortKey===k) hSortDir*=-1; else {hSortKey=k; hSortDir=['symbol','universe','state','setup','sig_rank'].includes(k)?1:-1;}
-      renderHourlyTable();
-    });
+    sortBar($('#hsbar'), SORTS.h, hcols, renderHourlyTable);
+    wireSort('#htbl', SORTS.h, renderHourlyTable);
   }
 
 
@@ -584,7 +643,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     let h = `<div class="card wide"><h2>Signal changes${uKey?' · '+esc(uniName(uKey)):''}</h2>`;
     if(C.first_run) h += `<span class="none">First run: this is the starting point, so there is nothing to compare yet. Changes appear from the next refresh.</span>`;
     else {
-      h += `<div class="none" style="margin-bottom:6px">Since the previous run (${esc(C.previous_run||'')} IST): ${latest.length} change${latest.length===1?'':'s'}. Sorted BUY, REDUCE, WATCH first.</div>`;
+      h += `<div class="none" style="margin-bottom:6px">Since the previous run (${esc(C.previous_run||'')} IST): ${latest.length} change${latest.length===1?'':'s'}. Sorted with BUY first.</div>`;
       h += latest.length ? latest.slice(0,30).map(c=>row(c,false)).join('') + (latest.length>30?`<div class="none">+${latest.length-30} more in the log below</div>`:'') : `<span class="none">No signal changed.</span>`;
     }
     if(log.length) h += `<details><summary>Log, last ${C.log_days||14} days (${log.length})</summary>${log.slice(0,150).map(c=>row(c,true)).join('')}</details>`;
@@ -678,9 +737,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <div class="card kpi"><h2>Today</h2><div class="big">${money(day)}</div>${pct(day/(val-day)*100)}</div>
       <div class="card kpi"><h2>Stocks</h2><div class="big">${MINE.length}</div><div class="none">${H.length} held · ${MINE.length-H.length} watched</div></div></div>`;
     const ord = {BUY:0,REDUCE:1,WATCH:2,HOLD:3,WAIT:4,AVOID:5};
-    const need = rows.filter(o=>o.q && (['BUY','REDUCE','WATCH'].includes(o.q.sig) || o.q.d.exh>=2 || o.q.d.jump)).sort((a,b)=>(ord[a.q.sig]-ord[b.q.sig]));
+    const need = rows.filter(o=>o.q && (['BUY','REDUCE','WATCH'].includes(o.q.sig) || (o.qty>0 && o.q.sig==='AVOID') || o.q.d.exh>=2 || o.q.d.jump)).sort((a,b)=>(ord[a.q.sig]-ord[b.q.sig]));
     h += `<div class="card wide"><h2>Needs a look</h2>` + (need.length ? need.map(o=>`<div class="ev"><span class="t">${esc(o.it.sym)} ${o.qty>0?'<span class="none">held</span>':'<span class="none">watching</span>'}</span><span class="s">${sigB(o.q.sig)} <span class="none">${esc(o.q.why||'')}</span></span></div>`).join('')
-      : '<span class="none">None of your stocks has a BUY, WATCH or REDUCE signal or two exhaustion flags right now.</span>') + `</div>`;
+      : '<span class="none">None of your stocks has a BUY signal (or an AVOID on a holding) or two exhaustion flags right now.</span>') + `</div>`;
     const C = D.changes, mine = C && !C.first_run ? (C.log||[]).filter(c=>MSET.has(c.symbol)) : [];
     h += `<div class="card wide"><h2>Recent signal changes in your stocks</h2>` + (mine.length ? mine.slice(0,40).map(c=>`<div class="ev"><span class="t">${esc(c.symbol)} <span class="none">${esc(c.t.slice(5))}</span></span><span class="s">${sigB(c.from)} → ${sigB(c.to)} <span class="none">${esc(c.why||'')}</span></span></div>`).join('') : '<span class="none">None in the last 14 days (or the log has just started).</span>') + `</div>`;
     return h;

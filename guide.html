@@ -28,10 +28,71 @@ a{color:var(--accent)}
 </style></head><body>
 <div class="top"><span>Guide &amp; signal logic</span><a href="index.html">&larr; Back to the dashboard</a></div>
 <div class="wrap"><article id="doc"><h1 id="nifty-trend-dashboard">Nifty Trend Dashboard</h1>
-<p>A static dashboard that reads daily (end-of-day) prices for the Nifty 50 and Nifty Next 50 stocks and their indices (one tab each), computes trend, momentum and volume indicators, adds market context (India VIX, Nifty options, FII/DII flows), and adds a third tab of 1-hour entry-timing setups. Every stock gets one combined <strong>Signal</strong> (BUY, WATCH, HOLD, WAIT, REDUCE or AVOID) with a plain-language reason. Everything is shown on one page.</p>
-<p>It is for <strong>your own decision support</strong>, not a trade signal or investment advice. Nothing here has been backtested yet.</p>
+<p>A static dashboard that reads daily (end-of-day) prices for the Nifty 50 and Nifty Next 50 stocks and their indices (one tab each), computes trend, momentum and volume indicators, adds market context (India VIX, Nifty options, FII/DII flows), and adds a third tab of 1-hour entry-timing setups. Every stock gets a <strong>Strength</strong> rank (0 to 100) and one <strong>Signal</strong> (BUY, HOLD, WAIT or AVOID) with a plain-language reason. Everything is shown on one page.</p>
+<p>It is for <strong>your own decision support</strong>, not a trade signal or investment advice. The Signal was backtested on 2012–2026 data of these 100 stocks; the edge is modest (see "What the backtest found" below).</p>
 <p>This guide is also available from the dashboard: click <strong>Guide &amp; signal logic ↗</strong> at the top right of the page. It opens this README as a readable page in a new tab (<code>guide.html</code>, regenerated from this file every time <code>build_data.py</code> runs).</p>
-<h2 id="signal-reference-all-the-logic-in-one-place">Signal reference (all the logic in one place)</h2>
+<h2 id="signal-reference-the-strength-signal-default">Signal reference: the Strength Signal (default)</h2>
+<p>Version 2 of the Signal, built after the backtest showed that the first version's exhaustion rules did not hold up (see below).</p>
+<p><strong>Strength (0 to 100).</strong> Each stock is ranked across all 100 stocks (Nifty 50 and Next 50 together) on four slow measures:</p>
+<ol>
+<li>12-1 month return (price 1 month ago vs 12 months ago)</li>
+<li>6-month return</li>
+<li>Height above the 52-week low</li>
+<li>Price vs the 200 DMA</li>
+</ol>
+<p>The four ranks are averaged and ranked again, so 100 is the strongest stock today and 0 the weakest. A measure needs at least 20 stocks with enough history to count; a stock without enough history shows no Strength and a WAIT.</p>
+<table>
+<thead>
+<tr>
+<th>Strength</th>
+<th>Signal</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>80 to 100</td>
+<td><strong>BUY</strong></td>
+<td>Top fifth of the 100 stocks</td>
+</tr>
+<tr>
+<td>60 to 79</td>
+<td><strong>HOLD</strong></td>
+<td>Above average</td>
+</tr>
+<tr>
+<td>20 to 59</td>
+<td><strong>WAIT</strong></td>
+<td>Middle or weak</td>
+</tr>
+<tr>
+<td>0 to 19</td>
+<td><strong>AVOID</strong></td>
+<td>Weakest fifth</td>
+</tr>
+</tbody>
+</table>
+<p>The 1-Hour tab adds the hourly setup (Pullback, Re-entry trigger and so on) as a <strong>timing note only</strong>; it never changes the Signal, because the backtest found no reliable hourly timing edge. The daily exhaustion flags (Exh) are still shown but are information only.</p>
+<h3 id="what-the-signal-does-not-do">What the Signal does not do</h3>
+<ul>
+<li><strong>No sell or exit signal.</strong> The test found no reliable way to call a top. AVOID means weak relative to the others, not "sell".</li>
+<li><strong>It ranks stocks; it does not time the market.</strong> In a falling market the top fifth can still fall.</li>
+<li><strong>VIX, PCR and FII/DII flows are not part of it.</strong></li>
+<li><strong>The edge is modest and has been weak since 2024.</strong></li>
+<li><strong>As fresh as your last run</strong>, using completed daily bars.</li>
+</ul>
+<h3 id="what-the-backtest-found-100-stocks-20122026-entry-at-the-next-open-015-costs-measured-against-the-average-stock">What the backtest found (100 stocks, 2012–2026, entry at the next open, 0.15% costs, measured against the average stock)</h3>
+<ul>
+<li><strong>The old exhaustion rules did not hold up.</strong> A bullish stock with exhaustion flags did <em>better</em>, not worse, and the old WATCH ↺ and BUY ↺ calls did worse.</li>
+<li><strong>Short-term indicators (RSI, MFI, Fisher, 1-week and 1-month returns, volume) had no stable predictive value.</strong></li>
+<li><strong>Slow measures did, in both halves of the history:</strong> 12-1 month return, 6-month return, height above the 52-week low, price vs 200 DMA. These are the four Strength inputs.</li>
+<li><strong>Strength top fifth vs weakest fifth:</strong> +0.54% vs −0.24% over 20 days (spread +0.75%, t 2.4); over 60 days the spread was +2.43% (t 3.7). The top fifth beat the weakest fifth in 11 of 15 years, but was weak or negative in 2024–2026.</li>
+<li><strong>No evidence</strong> for a leader-fading exit signal or for hourly timing.</li>
+<li><strong>Caveats:</strong> the stock list is today's, so companies that fell out of the index are missing (survivorship bias, which flatters momentum); events overlap and cluster; many things were tested on one history. Treat the numbers as a guide, not a promise.</li>
+</ul>
+<h3 id="switching-back">Switching back</h3>
+<p><code>SIGNAL_MODEL = "legacy"</code> at the top of the Signal section of <code>build_data.py</code> restores the first version (described below). Changing the model starts a fresh baseline in the signal-change log, so you do not get a burst of fake changes.</p>
+<h2 id="legacy-signal-only-used-when-signal_model-legacy">Legacy Signal (only used when <code>SIGNAL_MODEL = "legacy"</code>)</h2>
 <p>Every stock gets one Signal. It is built from three layers, then a fixed decision order (first match wins).</p>
 <ol>
 <li><strong>Daily trend label</strong> (Bullish, Neutral or Bearish): is the stock in an uptrend or a downtrend? (See "How the score works" below.)</li>
@@ -213,12 +274,12 @@ a{color:var(--accent)}
 </tr>
 </tbody>
 </table>
-<h3 id="what-the-signal-does-not-do">What the Signal does not do</h3>
+<h3 id="what-the-legacy-signal-does-not-do">What the legacy Signal does not do</h3>
 <ul>
 <li><strong>No sell or short signals.</strong> The bearish side only ever moves AVOID, then WATCH, then BUY (early).</li>
 <li><strong>A Neutral stock is always WAIT.</strong> A stock coming off a bottom usually passes through Neutral and shows WAIT until the daily label turns Bullish.</li>
 <li><strong>VIX, PCR and FII/DII flows are not part of the Signal.</strong> They are context cards only.</li>
-<li><strong>Not backtested.</strong> The thresholds are rules of thumb (see below).</li>
+<li><strong>Backtest did not support it.</strong> See the backtest findings above.</li>
 <li><strong>As fresh as your last run</strong> of the script, using completed daily and hourly bars only.</li>
 </ul>
 <h3 id="how-the-defaults-were-chosen">How the defaults were chosen</h3>
@@ -262,7 +323,7 @@ a{color:var(--accent)}
 </tr>
 <tr>
 <td><code>backtest.py</code></td>
-<td>Run on your PC: tests the Signal on that history and writes <code>backtest.html</code></td>
+<td>Run on your PC: tests the legacy Signal and the Strength rank on that history; writes <code>backtest.html</code> and the tables in <code>backtest_out/</code> (factor tables, sweep, report.md)</td>
 </tr>
 <tr>
 <td><code>signal_history_YYYY.csv</code></td>
@@ -371,6 +432,7 @@ python build_data.py
 <p><strong>Stock lists.</strong> Each run first tries NSE's own constituent CSV for each index. If that fails, it uses the built-in <code>NIFTY50</code> and <code>NEXT50</code> lists at the top of <code>build_data.py</code> (the Next 50 list is as of 30 Mar 2026). The run prints which source was used, and the dashboard shows it under the title. NSE reconstitutes both indices twice a year, so if you see "built-in list", check it against NSE's current list. The Yahoo ticker is the NSE symbol plus <code>.NS</code>. Symbols Yahoo doesn't recognise are listed as "no data" on the page.</p>
 <p><strong>Completed candles only.</strong> Yahoo returns today's half-finished candle while the market is open. The script drops today's daily candle until 15:45 IST, and drops any hourly bar that hasn't finished (the last bar of the session ends at 15:30). So the "as of" date and every indicator always refer to completed data. If the latest daily candle is older than the last session that should be final, the page shows a warning (Yahoo sometimes lags by a day; on a market holiday the warning can be ignored).</p>
 <h2 id="tabs">Tabs</h2>
+<p><strong>Sorting like Excel.</strong> Click a header to sort by it; click again to flip. <strong>Shift+click</strong> other headers to add second, third (and more) sort levels. Each sorted header shows an arrow, plus a small numbered badge for its level when there are several. The line above the table lists the order ("1 · Signal ↑, 2 · Exh ↓"), with a <strong>Reset</strong> button back to Strength high to low. On a phone, tick <strong>Multi-sort</strong> and just tap the headers in order. Blank values always sort last; ties fall back to Strength.</p>
 <p>There are four menu items: Nifty 50, Nifty Next 50, 1-Hour timing and My stocks (below).</p>
 <p>The page has a menu down the left side (Nifty 50, Nifty Next 50, 1-Hour timing). Inside each, a row of sub-tabs along the top:</p>
 <ul>
@@ -393,8 +455,8 @@ python build_data.py
 <li>Backup note: clearing browser data erases the list, so export a copy now and then.</li>
 </ul>
 <h2 id="signal-changes">Signal changes</h2>
-<p>The builder remembers the signal of every stock in <code>signals.json</code>. Each run it compares the new signals with the stored ones and records each change with its time and reason. The <strong>Signal changes</strong> card (top of the 1-Hour Summary, and on "What changed recently" for each daily tab) shows what changed since the previous run, sorted BUY, REDUCE, WATCH first, with a log of the last 14 days underneath. The first run only sets the starting point. Signals can flip back and forth between hourly runs; the log shows each flip with its time.</p>
-<p><strong>Optional phone alerts (Telegram).</strong> Create a bot with Telegram's BotFather, then in the GitHub repo go to Settings, Secrets and variables, Actions, and add secrets <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code>. You get a message listing any stock that newly turned BUY, WATCH or REDUCE, or that left BUY. To limit it to your own stocks, add a repository variable <code>ALERT_SYMBOLS</code> with a comma separated list (the Add / backup tab shows the exact text to paste). Without the secrets nothing is sent.</p>
+<p>The builder remembers the signal of every stock in <code>signals.json</code>. Each run it compares the new signals with the stored ones and records each change with its time and reason. The <strong>Signal changes</strong> card (top of the 1-Hour Summary, and on "What changed recently" for each daily tab) shows what changed since the previous run, sorted with BUY first, with a log of the last 14 days underneath. The first run only sets the starting point. Signals can flip back and forth between hourly runs; the log shows each flip with its time.</p>
+<p><strong>Optional phone alerts (Telegram).</strong> Create a bot with Telegram's BotFather, then in the GitHub repo go to Settings, Secrets and variables, Actions, and add secrets <code>TELEGRAM_BOT_TOKEN</code> and <code>TELEGRAM_CHAT_ID</code>. You get a message listing any stock that newly turned BUY, or that left BUY (and, under the legacy model, WATCH or REDUCE). To limit it to your own stocks, add a repository variable <code>ALERT_SYMBOLS</code> with a comma separated list (the Add / backup tab shows the exact text to paste). Without the secrets nothing is sent.</p>
 <h2 id="safety-checks-in-the-builder">Safety checks in the builder</h2>
 <ul>
 <li><strong>A bad build never replaces good data.</strong> If a universe keeps fewer than 90% of its stocks, or loses more than 10% compared with the last good build, or the Nifty index is missing, <code>build_data.py</code> stops with an error and leaves <code>data.json</code>, <code>data.js</code> and <code>signals.json</code> untouched. In GitHub Actions the run shows as failed and GitHub emails you; the site keeps showing the last good data.</li>

@@ -72,6 +72,20 @@ def base_series(df):
         "rpk": rsi_.rolling(look, min_periods=1).max(), "rlo": rsi_.rolling(look, min_periods=1).min(),
         "fs": fs, "fpk": fish.rolling(10, min_periods=1).max(), "flo": fish.rolling(10, min_periods=1).min(),
     }, index=df.index)
+    # ---- plain indicator values, used by the factor study (all backward-looking)
+    hi52, lo52 = h.rolling(252, min_periods=120).max(), l.rolling(252, min_periods=120).min()
+    ret1 = c.pct_change()
+    B["f_score"], B["f_trend"], B["f_mom"], B["f_vol"] = score, trend, mom, vscore
+    B["f_rsi"], B["f_mfi"], B["f_adx"], B["f_fisher"] = rsi_, mfi_, adx_, fish
+    B["f_ret5"], B["f_ret21"], B["f_ret63"], B["f_ret126"], B["f_ret252"] = (c.pct_change(k) for k in (5, 21, 63, 126, 252))
+    B["f_mom12_1"] = c.shift(21) / c.shift(252) - 1                       # 12-month return skipping the latest month
+    B["f_near_hi52"] = c / hi52 - 1
+    B["f_above_lo52"] = c / lo52 - 1
+    B["f_vs20"], B["f_vs50"], B["f_vs200"] = c / sma20 - 1, c / sma50 - 1, c / sma200 - 1
+    B["f_vol63"] = ret1.rolling(63, min_periods=40).std()
+    B["f_atr"] = bd.rma(bd.true_range(h, l, c), 14) / c
+    B["f_volratio"] = vol_ratio
+    B["f_stdays"] = st_dir.groupby((st_dir != st_dir.shift()).cumsum()).cumcount() + 1
     B["valid"] = n >= bd.MIN_BARS
     return B
 
@@ -141,10 +155,12 @@ def load_all(universe):
     return daily, hourly, man
 
 
-def build_panel(daily, with_params=None):
+def build_panel(daily, with_params=None, cutoff=None):
     p = with_params or P
     frames = []
     for sym, (df, uni) in daily.items():
+        if cutoff is not None:
+            df = df[df.index <= cutoff]
         if len(df) < bd.MIN_BARS + 30:
             continue
         B = base_series(df)
@@ -236,6 +252,95 @@ def verdict(l_is, t_is, l_oos, t_oos, expect):
     return "NOT supported"
 
 
+# ------------------------------------------------------------------ factor study
+FACTORS = [   # (column, plain-English name, group)
+    ("f_ret252", "12-month return", "Momentum"), ("f_mom12_1", "12-month return, skipping last month", "Momentum"),
+    ("f_ret126", "6-month return", "Momentum"), ("f_ret63", "3-month return", "Momentum"),
+    ("f_near_hi52", "Closeness to 52-week high", "Position"), ("f_above_lo52", "Height above 52-week low", "Position"),
+    ("f_vs200", "Price vs 200 DMA", "Position"), ("f_vs50", "Price vs 50 DMA", "Position"), ("f_vs20", "Price vs 20 DMA", "Position"),
+    ("f_ret21", "1-month return", "Short-term"), ("f_ret5", "1-week return", "Short-term"),
+    ("f_rsi", "RSI (14)", "Oscillator"), ("f_mfi", "MFI (14)", "Oscillator"), ("f_fisher", "Fisher transform", "Oscillator"),
+    ("f_adx", "ADX (trend strength)", "Trend"), ("f_stdays", "Days since supertrend flip", "Trend"),
+    ("f_score", "Dashboard trend score", "Dashboard"), ("f_trend", "Dashboard T (trend part)", "Dashboard"),
+    ("f_mom", "Dashboard M (momentum part)", "Dashboard"), ("f_vol", "Dashboard V (volume part)", "Dashboard"),
+    ("f_volratio", "Volume vs 20-day average", "Volume"),
+    ("f_vol63", "3-month volatility", "Risk"), ("f_atr", "ATR %", "Risk"),
+]
+
+
+def add_ranks(panel, cols):
+    """Cross-sectional percentile rank (0..1) of each factor among the stocks on the same day."""
+    g = panel.groupby("date")
+    for c in cols:
+        cnt = g[c].transform("count")
+        panel["r_" + c] = g[c].rank(pct=True).where(cnt >= MIN_XS)
+    return panel
+
+
+def factor_table(panel, split, h=MAIN_H):
+    """Rank IC (same-day correlation between factor rank and next-h-day excess return) and quintile spreads."""
+    ex = f"ex{h}"
+    rows, ic_detail = [], {}
+    base = panel.dropna(subset=[ex]).copy()
+    base["_y"] = base.groupby("date")[ex].rank(pct=True)
+    for col, name, grp in FACTORS:
+        rc = "r_" + col
+        d = base.dropna(subset=[rc])
+        if len(d) < 1000:
+            continue
+        x, y = d[rc], d["_y"]
+        gk = d["date"]
+        agg = pd.DataFrame({"x": x, "y": y, "xy": x * y, "xx": x * x, "yy": y * y, "date": gk}).groupby("date").agg(["mean", "count"])
+        mx, my, mxy, mxx, myy = (agg[(k, "mean")] for k in ("x", "y", "xy", "xx", "yy"))
+        ic = ((mxy - mx * my) / np.sqrt((mxx - mx ** 2) * (myy - my ** 2))).replace([np.inf, -np.inf], np.nan).dropna()
+        ic.index = pd.to_datetime(ic.index)
+        icm = ic.groupby(ic.index.year * 100 + ic.index.month).mean()          # monthly averages (days overlap)
+        m_split = split.year * 100 + split.month
+        a, b = icm[icm.index < m_split], icm[icm.index >= m_split]
+        q = np.minimum((d[rc] * 5).astype(int), 4)
+        qm = d.assign(q=q).groupby(["ym", "q"])[ex].mean().unstack()
+        spread = (qm[4] - qm[0]).dropna()
+        sa, sb = spread[spread.index < m_split], spread[spread.index >= m_split]
+        qall = d.assign(q=q).groupby("q")[ex].mean()
+        rows.append({"col": col, "name": name, "group": grp, "ic_is": a.mean(), "t_is": tstat(a), "ic_oos": b.mean(), "t_oos": tstat(b),
+                     "sp_is": sa.mean(), "sp_oos": sb.mean(), "sp_t": tstat(spread), "q1": qall[0], "q3": qall[2], "q5": qall[4], "ic_all": icm.mean(), "t_all": tstat(icm)})
+    return pd.DataFrame(rows)
+
+
+STRENGTH = ["f_mom12_1", "f_ret126", "f_above_lo52", "f_vs200"]    # 12-1 month return, 6-month return, height above 52w low, price vs 200 DMA
+BUCKETS = [("BUY", 0.8, 1.01), ("HOLD", 0.6, 0.8), ("WAIT", 0.2, 0.6), ("AVOID", 0.0, 0.2)]
+
+
+def add_strength(panel, fam=None):
+    """Composite 'strength' = average of the factors' same-day percentile ranks, re-ranked 0..1 among the stocks that have all of them.
+    build_data.assign_strength() must give the same numbers (checked in the self-test)."""
+    fam = fam or STRENGTH
+    c = panel[["r_" + x for x in fam]].mean(axis=1, skipna=False)
+    comp = c.groupby(panel["date"]).rank(pct=True).where(c.notna())
+    return comp
+
+
+def spread_stats(panel, comp, h, split):
+    q = np.minimum(np.floor(comp * 5), 4)
+    d = panel.assign(_q=q).dropna(subset=[f"ex{h}", "_q"])
+    m = d.groupby(["ym", "_q"])[f"ex{h}"].mean().unstack()
+    sp = (m[4] - m[0]).dropna()
+    ms = split.year * 100 + split.month
+    return {"q": d.groupby("_q")[f"ex{h}"].mean(), "sp": sp.mean(), "t": tstat(sp), "is": sp[sp.index < ms].mean(), "oos": sp[sp.index >= ms].mean(),
+            "t_is": tstat(sp[sp.index < ms]), "t_oos": tstat(sp[sp.index >= ms]), "pos": (sp > 0).mean() * 100}
+
+
+def factor_verdict(r):
+    same = np.sign(r["ic_is"]) == np.sign(r["ic_oos"])
+    if same and abs(r["t_is"]) >= 2 and abs(r["t_oos"]) >= 2:
+        return "holds in both"
+    if same and abs(r["t_all"]) >= 2:
+        return "same sign both, significant overall"
+    if same:
+        return "same sign both, weak"
+    return "flips sign"
+
+
 # ------------------------------------------------------------------ report helpers
 def f1(x, d=1, sign=False):
     if x is None or x != x:
@@ -317,7 +422,30 @@ def selftest(daily, hourly, k=40, seed=7):
             bad.append((s, str(dte.date()), "hourly", ar and ar["state"], row["state"]))
         else:
             n_h += 1
-    return n_ok, n_h, bad
+    # strength parity: the dashboard's assign_strength on truncated data must equal the backtest's composite on the same day
+    n_s = 0
+    if hasattr(bd, "assign_strength"):
+        ends = sorted(set.intersection(*[set(df.index) for df, _ in list(daily.values())[:30]]))
+        for dte in [ends[-5], ends[len(ends) * 3 // 4]]:
+            rows, kept = [], {}
+            for sym, (df, uni) in daily.items():
+                sub = df[df.index <= dte]
+                a = bd.analyze(sub)
+                if a is not None:
+                    a["symbol"] = sym
+                    rows.append(a)
+            bd.assign_strength({"all": {"stocks": rows}})
+            pan = build_panel({k: v for k, v in daily.items() if len(v[0][v[0].index <= dte]) > bd.MIN_BARS + 30}, cutoff=dte)
+            pan = add_ranks(pan, [c for c, _, _ in FACTORS])
+            pan["comp"] = add_strength(pan)
+            want = pan[pan["date"] == dte].set_index("sym")["comp"]
+            mism = [r["symbol"] for r in rows if r.get("strength") is not None and r["symbol"] in want.index
+                    and int(np.floor(want[r["symbol"]] * 100 + 1e-9)) != r["strength"]]
+            if mism:
+                bad.append(("strength", str(dte.date()), mism[:5]))
+            else:
+                n_s += 1
+    return n_ok, n_h, n_s, bad
 
 
 # ------------------------------------------------------------------ main
@@ -342,8 +470,8 @@ def main(argv=None):
     print(f"Loaded daily history for {len(daily)} stocks" + ("" if a.no_hourly else f" and hourly for {len(hourly)}"))
 
     if not a.skip_selftest:
-        ok_d, ok_h, bad = selftest(daily, {} if a.no_hourly else hourly)
-        print(f"Self-test against the dashboard's own code: daily {ok_d} ok, hourly {ok_h} ok, {len(bad)} mismatches")
+        ok_d, ok_h, ok_s, bad = selftest(daily, {} if a.no_hourly else hourly)
+        print(f"Self-test against the dashboard's own code: daily {ok_d} ok, hourly {ok_h} ok, strength rank {ok_s} ok, {len(bad)} mismatches")
         if bad:
             for b in bad[:8]:
                 print("   MISMATCH", b)
@@ -358,6 +486,9 @@ def main(argv=None):
         print(f"  note: split date moved to {split.date()} so both periods have enough data")
     print(f"Panel: {len(panel):,} stock-days, {d0.date()} to {d1.date()}, {panel['sym'].nunique()} stocks ({(dt.datetime.now()-t0).seconds}s)")
 
+    print("Ranking factors ...")
+    add_ranks(panel, [c for c, _, _ in FACTORS])
+    panel["comp"] = add_strength(panel)
     S = state_masks(panel)
     md = []
     add = md.append
@@ -442,6 +573,7 @@ def main(argv=None):
     add(md_table(["Setting", "Bullish tired: IS", "OOS", "days", "Bearish tired: IS", "OOS", "days"], rows))
 
     # --- full signal on the hourly window
+    W = None
     if not a.no_hourly and hourly:
         print("Full Signal on the hourly window ...")
         parts = []
@@ -490,6 +622,111 @@ def main(argv=None):
             ]))
         else:
             add("\n## 4. The full Signal, including the hourly layer\n\nNo overlap between daily and hourly history was found, so this section was skipped.\n")
+
+
+    # ================================================================== factor study
+    print("Factor study ...")
+    add("\n## 5. Which indicators actually predicted the next 20 days?\n")
+    add("Each day the stocks are ranked on one indicator, and the ranks are compared with what the stocks did over the next 20 trading days relative to the same-day average. "
+        "**IC** is the correlation between the two (+ means higher readings led to better returns; a good, usable factor typically has an IC of 0.02 to 0.05 and keeps its sign). "
+        "*Top / middle / bottom fifth* are the average excess returns (% points) of the stocks ranked in those groups. The *Result* column asks whether the sign held in both periods, which is what matters.\n")
+    FT = factor_table(panel, split, 20)
+    FT["verdict"] = FT.apply(factor_verdict, axis=1)
+    FT.to_csv(os.path.join(a.out, "factor_table_20d.csv"), index=False)
+    rows = [[r["group"], r["name"], f"{f1(r['ic_is'],3,True)} (t {f1(r['t_is'])})", f"{f1(r['ic_oos'],3,True)} (t {f1(r['t_oos'])})",
+             f1(r["q5"], 2, True), f1(r["q3"], 2, True), f1(r["q1"], 2, True), r["verdict"]] for _, r in FT.iterrows()]
+    add(md_table(["Group", "Indicator", f"IC before {split.year} (t)", f"IC {split.year} on (t)", "Top fifth", "Middle", "Bottom fifth", "Result"], rows))
+    FT60 = factor_table(panel, split, 60)
+    FT60["verdict"] = FT60.apply(factor_verdict, axis=1)
+    FT60.to_csv(os.path.join(a.out, "factor_table_60d.csv"), index=False)
+    rows = [[r["group"], r["name"], f"{f1(r['ic_is'],3,True)} (t {f1(r['t_is'])})", f"{f1(r['ic_oos'],3,True)} (t {f1(r['t_oos'])})", r["verdict"]] for _, r in FT60.iterrows()]
+    add("\n### The same at 60 trading days\n")
+    add(md_table(["Group", "Indicator", f"IC before {split.year} (t)", f"IC {split.year} on (t)", "Result"], rows))
+
+    # ================================================================== strength rank
+    print("Strength rank ...")
+    add("\n## 6. The Strength rank: what the dashboard's Signal is now based on\n")
+    add("Strength = the average of four same-day percentile ranks (12-month return skipping the latest month, 6-month return, height above the 52-week low, and price vs the 200 DMA), ranked again among the 100 stocks. "
+        "It was chosen from the *slow* measures in section 5 that kept the same sign in both periods, **before** looking at how it performs as a Signal, and the four are equally weighted (nothing was fitted). "
+        "Signal buckets: **BUY** top fifth, **HOLD** second fifth, **WAIT** middle, **AVOID** bottom fifth.\n")
+    rows = []
+    sst = {h: spread_stats(panel, panel["comp"], h, split) for h in (20, 60)}
+    for h in (20, 60):
+        st = sst[h]
+        rows.append([f"{h} days"] + [f1(st["q"].get(k), 2, True) for k in (0, 1, 2, 3, 4)] +
+                    [f"{f1(st['sp'],2,True)} (t {f1(st['t'])})", f"{f1(st['is'],2,True)} (t {f1(st['t_is'])})", f"{f1(st['oos'],2,True)} (t {f1(st['t_oos'])})", f1(st["pos"], 0)])
+    add(md_table(["Horizon", "Weakest fifth", "2nd", "Middle", "4th", "Strongest fifth", "Strongest minus weakest", f"before {split.year}", f"{split.year} on", "Months positive %"], rows))
+
+    q = np.minimum(np.floor(panel["comp"] * 5), 4)
+    dq = panel.assign(_q=q).dropna(subset=["ex20", "_q"])
+    ym = dq.groupby(["year", "_q"])["ex20"].agg(["mean", "count"]).unstack()
+    rows = []
+    for y_ in sorted(dq["year"].unique()):
+        top, bot = ym[("mean", 4.0)].get(y_), ym[("mean", 0.0)].get(y_)
+        rows.append([y_, f1(top, 2, True), f1(bot, 2, True), f1(top - bot, 2, True)])
+    add("\n### Year by year (20-day mean excess, % points)\n")
+    add(md_table(["Year", "Strongest fifth", "Weakest fifth", "Difference"], rows))
+    yrs_pos = sum(1 for r in rows if r[3] not in ("–",) and float(r[3]) > 0)
+    add(f"\nThe strongest fifth beat the weakest in **{yrs_pos} of {len(rows)} years**. Look at the most recent rows before relying on it: an edge that has faded recently may not come back.\n")
+
+    add("\n### Is the choice of the four measures a lucky pick?\n")
+    variants = {"The four chosen (equal weights)": STRENGTH, "12-1 month return only": ["f_mom12_1"], "Height above 52-week low only": ["f_above_lo52"],
+                "Price vs 200 DMA only": ["f_vs200"], "6-month return only": ["f_ret126"], "Chosen four plus ADX": STRENGTH + ["f_adx"],
+                "Chosen four plus 3-month return": STRENGTH + ["f_ret63"], "Chosen four plus closeness to 52-week high": STRENGTH + ["f_near_hi52"]}
+    rows = []
+    for nm, fam in variants.items():
+        st = spread_stats(panel, add_strength(panel, fam), 20, split)
+        rows.append([nm, f"{f1(st['sp'],2,True)} (t {f1(st['t'])})", f1(st["is"], 2, True), f1(st["oos"], 2, True), f1(st["q"].get(4), 2, True)])
+    add(md_table(["Version", "Strongest minus weakest, 20 days", f"before {split.year}", f"{split.year} on", "Strongest fifth alone"], rows))
+
+    add("\n### The buckets as signals (20 trading days)\n")
+    add("*All days* = every stock-day in the bucket. *First days* = the first day a stock enters the bucket (repeats within 10 bars dropped), shown with in-sample / out-of-sample means.\n")
+    rows = []
+    for nm, lo_, hi_ in BUCKETS:
+        m = (panel["comp"] >= lo_) & (panel["comp"] < hi_)
+        alld = panel[m].dropna(subset=["ex20"])
+        ev = events_of(panel, m)
+        r_ = stat_row(ev, 20, split)
+        rows.append([nm, f"{lo_*100:.0f}–{min(hi_,1)*100:.0f}", len(alld), f1(alld["ex20"].mean(), 2, True), r_["n"] if r_ else 0,
+                     f1(r_["mean_ex"], 2, True) if r_ else "–", f1(r_["is"], 2, True) if r_ else "–", f1(r_["oos"], 2, True) if r_ else "–",
+                     f1(r_["hit"], 0) if r_ else "–", f1(r_["p10"], 1, True) if r_ else "–", f1(r_["t"]) if r_ else "–", f1(r_["mae"], 1) if r_ else "–"])
+    add(md_table(["Signal", "Strength", "All days", "Mean excess", "First days", "Mean excess", "IS", "OOS", "Hit %", "P10", "t (monthly)", "Worst dip %"], rows))
+    top, rest = panel["comp"] >= 0.8, panel["comp"] < 0.8
+    l1, t1, _ = lift(panel, top, rest, hi=split)
+    l2, t2, _ = lift(panel, top, rest, lo=split)
+    bot, rest2 = panel["comp"] < 0.2, panel["comp"] >= 0.2
+    l3, t3, _ = lift(panel, bot, rest2, hi=split)
+    l4, t4, _ = lift(panel, bot, rest2, lo=split)
+    add("\n**Claims about the new Signal** (all days, 20-day excess, month-averaged):\n")
+    add(md_table(["Claim", "Expected", f"Before {split.year} (t)", f"{split.year} on (t)", "Result"], [
+        ["BUY (top fifth) does better than the rest", "higher", f"{f1(l1,2,True)} (t {f1(t1)})", f"{f1(l2,2,True)} (t {f1(t2)})", verdict(l1, t1, l2, t2, +1)],
+        ["AVOID (bottom fifth) does worse than the rest", "lower", f"{f1(l3,2,True)} (t {f1(t3)})", f"{f1(l4,2,True)} (t {f1(t4)})", verdict(l3, t3, l4, t4, -1)],
+    ]))
+
+    if W is not None:
+        Wc = W.drop(columns=[c for c in ["comp"] if c in W.columns]).merge(panel[["sym", "date", "comp"]], on=["sym", "date"], how="left")
+        Wc = Wc.dropna(subset=["ex20", "comp"])
+        w0 = Wc["date"].min()
+        rows = []
+        for nm, lo_, hi_ in BUCKETS:
+            m = (Wc["comp"] >= lo_) & (Wc["comp"] < hi_)
+            rows.append([nm, int(m.sum()), f1(Wc[m]["ex20"].mean(), 2, True)])
+        add(f"\n### The same buckets inside the hourly window only ({w0.date()} to now)\n")
+        add("The hourly history is the most recent period, so this shows how the Strength buckets did lately.\n")
+        add(md_table(["Signal", "Days", "Mean excess, 20 days"], rows))
+        L = Wc[Wc["comp"] >= 0.8]
+        add("\n**Does hourly timing help inside BUY (top-fifth) stocks?** Mean 20-day excess by hourly setup on the day (a short window, read with care):\n")
+        g = L.groupby("setup")["ex20"].agg(["count", "mean"]).sort_values("mean", ascending=False)
+        add(md_table(["Hourly setup", "Days", "Mean excess"], [[i, int(r_["count"]), f1(r_["mean"], 2, True)] for i, r_ in g.iterrows()]))
+
+    # headline, placed at the top of the report
+    st20, st60 = sst[20], sst[60]
+    head = ["\n> **Headline.** ",
+            f"Strength top fifth vs bottom fifth: {f1(st20['sp'],2,True)} % points over 20 days (t {f1(st20['t'])}) and {f1(st60['sp'],2,True)} over 60 days (t {f1(st60['t'])}); "
+            f"positive in both periods (before/after {split.year}: {f1(st20['is'],2,True)} / {f1(st20['oos'],2,True)} at 20 days). "
+            f"The old exhaustion-based rules (section 1 and 4) did not hold up. Short-term indicators (RSI, MFI, Fisher, 1-week and 1-month returns, volume) showed no stable predictive value in section 5. "
+            f"Check the year-by-year table in section 6 for how it has done recently.\n"]
+    md.insert(2, "".join(head))
 
     add("""
 ## Caveats: read before trusting any number

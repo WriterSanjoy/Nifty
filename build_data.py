@@ -12,6 +12,7 @@ The data source is isolated in fetch_prices(), so it can later be swapped for
 Dhan's historical-data API without touching any indicator logic.
 """
 import json
+import math
 import sys
 import datetime as dt
 
@@ -306,8 +307,15 @@ def analyze(df, vol=None, bench=None):
         if b.iloc[-1] == b.iloc[-1] and b.iloc[-64] == b.iloc[-64]:
             rs63 = float((c.iloc[-1] / c.iloc[-64] - 1) * 100 - (b.iloc[-1] / b.iloc[-64] - 1) * 100)
 
+    # raw inputs for the Strength rank (ranked across all stocks later, in assign_strength)
+    fx_mom = float(c.iloc[-22] / c.iloc[-253] - 1) if len(c) >= 253 else None        # 12-month return skipping the latest month
+    fx_ret126 = float(c.iloc[-1] / c.iloc[-127] - 1) if len(c) >= 127 else None      # 6-month return
+    fx_lo52 = float(close / lo52 - 1) if len(c) >= 120 else None                     # height above the 52-week low
+    fx_vs200 = float(close / last(sma_s) - 1) if last(sma_s) == last(sma_s) else None
+
     r = lambda x, d=2: None if x != x else round(float(x), d)
     return {
+        "fx_mom": fx_mom, "fx_ret126": fx_ret126, "fx_lo52": fx_lo52, "fx_vs200": fx_vs200,
         "close": r(close), "chg1d": r((close / last(c.shift(1)) - 1) * 100),
         "label": label, "score": r(score, 2),
         "trend": r(trend), "mom": r(mom), "volscore": r(vscore),
@@ -739,6 +747,48 @@ def decide_signal(d, hr):
     return "HOLD", f"Daily Bullish, hourly {setup}. No fresh entry signal.{note}"
 
 
+# ------------------------------------------------------------ Strength rank and the Signal
+# The Signal is driven by a Strength rank (0 to 100), because that is what the backtest supported:
+#   12-1 month return, 6-month return, height above the 52-week low, and price vs the 200 DMA, each turned into a
+#   percentile among the 100 stocks, averaged, and ranked again. The earlier exhaustion-based logic did NOT hold up
+#   (see the Backtest section of the guide) and stays available as SIGNAL_MODEL = "legacy".
+SIGNAL_MODEL = "strength"        # "strength" (default) or "legacy" (the earlier exhaustion + hourly rules)
+STRENGTH_COLS = ["fx_mom", "fx_ret126", "fx_lo52", "fx_vs200"]
+STRENGTH_MIN_STOCKS = 20         # a factor is ranked only if at least this many stocks have it
+
+
+def assign_strength(universes):
+    """Add r["strength"] (0..100, or None) to every stock row. Ranks are taken across BOTH universes together,
+    exactly as the backtest does (backtest.py checks that the two agree)."""
+    rows = [r for u in universes.values() for r in u["stocks"]]
+    df = pd.DataFrame([{c: r.get(c) for c in STRENGTH_COLS} for r in rows], dtype=float)
+    ranks = pd.DataFrame({c: (df[c].rank(pct=True) if df[c].notna().sum() >= STRENGTH_MIN_STOCKS else np.nan) for c in STRENGTH_COLS})
+    comp = ranks.mean(axis=1, skipna=False)
+    comp = comp.rank(pct=True).where(comp.notna())
+    for r, v in zip(rows, comp):
+        r["strength"] = None if v != v else int(math.floor(v * 100 + 1e-9))
+
+
+def decide_strength(d, hr=None):
+    """BUY = top fifth by Strength, HOLD = second fifth, WAIT = the middle, AVOID = bottom fifth.
+    Hourly data only adds a timing note: the backtest found no reliable timing edge in it."""
+    s = d.get("strength")
+    if s is None:
+        return "WAIT", "Not enough price history to rank this stock (needs about a year of daily data)"
+    t = f" Hourly timing: {hr['setup']}." if hr else ""
+    if s >= 80:
+        return "BUY", f"Strength {s}/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA.{t}"
+    if s >= 60:
+        return "HOLD", f"Strength {s}/100: second fifth. Stronger than most, but not a standout entry.{t}"
+    if s >= 20:
+        return "WAIT", f"Strength {s}/100: middle of the pack, no edge either way.{t}"
+    return "AVOID", f"Strength {s}/100: bottom fifth of the 100 stocks.{t}"
+
+
+def decide(d, hr=None):
+    return decide_signal(d, hr) if SIGNAL_MODEL == "legacy" else decide_strength(d, hr)
+
+
 def build_hourly(uni, universes):
     tick = set()
     for x in uni.values():
@@ -753,7 +803,7 @@ def build_hourly(uni, universes):
             idx_daily = universes[key]["index"]
             lab = idx_daily["label"] if idx_daily else "Neutral"
             ih.update(name=x["cfg"]["name"], daily_label=lab, setup=classify_setup(lab, ih))
-            if idx_daily:
+            if idx_daily and SIGNAL_MODEL == "legacy":        # the Strength rank is for stocks, not indices
                 ih["signal"], ih["why"] = decide_signal(idx_daily, ih)
             out["indices"][key] = ih
         for r in universes[key]["stocks"]:
@@ -763,8 +813,9 @@ def build_hourly(uni, universes):
                 continue
             hr.update(symbol=r["symbol"], universe=key, daily_label=r["label"], daily_score=r["score"],
                       rs_rank=r.get("rs_rank"), setup=classify_setup(r["label"], hr),
-                      d_rsi=r["rsi"], d_adx=r["adx"], d_fisher_dir=r["fisher_dir"], exh=r["exh"], exh_side=r["exh_side"])
-            hr["signal"], hr["why"] = decide_signal(r, hr)
+                      d_rsi=r["rsi"], d_adx=r["adx"], d_fisher_dir=r["fisher_dir"], exh=r["exh"], exh_side=r["exh_side"],
+                      strength=r.get("strength"))
+            hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             out["stocks"].append(hr)
     return out
@@ -932,6 +983,8 @@ def validate_build(universes, uni, asof, prev):
 def update_signal_log(store, stocks, universes, stamp):
     """Compare today's signals with the stored ones. Returns (changes, new_store)."""
     store = store or {}
+    if store and store.get("model", "legacy") != SIGNAL_MODEL:       # signal rules changed: start a fresh baseline, keep the old log
+        store = {"log": store.get("log", []), "last_run": store.get("last_run")}
     prev = store.get("current", {})
     cur, changes = {}, []
     for s in stocks:
@@ -947,7 +1000,7 @@ def update_signal_log(store, stocks, universes, stamp):
     log = (changes + log)
     cutoff = (dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - dt.timedelta(days=LOG_DAYS)).strftime("%Y-%m-%d %H:%M")
     log = [e for e in log if e["t"] >= cutoff][:LOG_MAX]
-    new = {"current": cur, "log": log, "last_run": stamp}
+    new = {"model": SIGNAL_MODEL, "current": cur, "log": log, "last_run": stamp}
     info = {"previous_run": store.get("last_run"), "latest": changes, "log": log, "log_days": LOG_DAYS, "first_run": first}
     return info, new
 
@@ -1125,6 +1178,11 @@ def main():
         print(f"  {cfg['name']}: {len(rows)} analysed; no data: {missing or 'none'}; "
               f"index {'ok' if idx else 'unavailable'}")
 
+    assign_strength(universes)
+    for u in universes.values():                       # daily-only Signal; build_hourly adds the hourly timing note later
+        for r in u["stocks"]:
+            r["signal"], r["why"] = decide(r, None)
+
     asof = data[INDEX_TICKER].index[-1].strftime("%Y-%m-%d") if INDEX_TICKER in data else None
 
     prev = _load_json("data.json")
@@ -1160,11 +1218,12 @@ def main():
         if old and old.get("stocks"):
             hourly = old
             old_sig = {x["symbol"]: x for x in old["stocks"]}
-            for u in universes.values():              # keep the last good signals visible on the daily tabs
-                for r in u["stocks"]:
-                    o = old_sig.get(r["symbol"])
-                    if o:
-                        r["signal"], r["why"] = o.get("signal"), o.get("why")
+            if SIGNAL_MODEL == "legacy":
+                for u in universes.values():          # keep the last good signals visible on the daily tabs
+                    for r in u["stocks"]:
+                        o = old_sig.get(r["symbol"])
+                        if o:
+                            r["signal"], r["why"] = o.get("signal"), o.get("why")
             warnings.append(f"Hourly refresh failed ({e}). The 1-Hour tab shows the last good run "
                             f"(last bar {old.get('last_bar')}); daily data is fresh.")
         else:
@@ -1188,6 +1247,7 @@ def main():
         "hourly": hourly,
         "changes": changes,
         "warnings": warnings,
+        "signal_model": SIGNAL_MODEL,
         "market": build_market(data, asof),
     }
     with open("data.json", "w") as f:
