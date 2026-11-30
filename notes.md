@@ -1,8 +1,6 @@
 📌Buy 26000 PE + Sell 25100 PE
 🟢Daily red reversal candle or closes below 25,730
-
-
-3. Stick to Your Exit Levels:
+Exit Levels:
 	• Profit Target Zone: 25,100 – 25,200 (rising 20-day EMA).
 	• Hard Stop-Loss: Exit the spread immediately on any daily close above 26,100
 
