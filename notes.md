@@ -2,7 +2,7 @@
 🟢Daily red reversal candle or closes below 25,730
 Exit Levels:
 	• Profit Target Zone: 25,100 – 25,200 (rising 20-day EMA).
-	• Hard Stop-Loss: Exit the spread immediately on any daily close above 26,100
+	• ❌Stop-Loss: Above 26,100
 
 
 
