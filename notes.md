@@ -1,4 +1,4 @@
-
+Buy 26000 PE + Sell 25100 PE
 1. Today's Close Watch (3:15–3:30 PM): Only trigger the basket if Nifty forms a clear daily red reversal candle or closes below 25,730 in the coming sessions. If Nifty holds near 25,925–25,965 into the 3:30 PM close today, stay patient on the sidelines.
 2. Adjust Limit Prices Before Firing: Because your saved basket holds today's limit prices (₹383.75 and ₹114.60), remember to refresh both limit prices to current market quotes right before executing on your trigger day so both legs fill cleanly together.
 3. Stick to Your Exit Levels:
