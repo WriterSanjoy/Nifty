@@ -227,8 +227,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const hp = location.hash.slice(1).split('/');
   let tab = keys.includes(hp[0]) ? hp[0] : keys[0];
   const SUBS = {summary:'Summary', events:'What changed recently', stocks:'Stocks', legend:'Legends',
-    overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', manage:'Add / backup'};
-  const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
+    overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', size:'Position size', manage:'Add / backup'};
+  const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','size','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
   let sub = subsFor(tab).includes(hp[1]) ? hp[1] : subsFor(tab)[0];
   let filter='All', query='';
   let hMine=false, hUni='All', hSetup='All', hSig='All', hAlign='All', hq='';
@@ -236,7 +236,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const LEGACY = (D.signal_model||'strength')==='legacy';
   const strenCell = s => s.strength==null ? '<span class="none">–</span>' : `<span class="stren ${s.strength>=80?'hi':s.strength<20?'lo':'mid'}" title="Strength 0-100: where this stock ranks on 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA (all 100 stocks)">${s.strength}</span>`;
   // ---- Excel-style multi-column sort: levels = [{k, d}] (d: 1 ascending, -1 descending)
-  const ASC_FIRST = ['symbol','universe','state','setup','sig_rank'];
+  const ASC_FIRST = ['symbol','universe','state','setup','sig_rank','sector','event_days','m_state'];
   const SORTS = {d:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]},
                  h:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]}};
   function sortCmp(k, a, b){
@@ -398,6 +398,30 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   // ---------------------------------------------------------------- daily tabs
+  const sectorCell = s => s.sector ? esc(s.sector) : '<span class="none">–</span>';
+  const eventCell = s => s.event ? `<span class="badge Neutral" title="Date from Yahoo. It can be an estimate for Indian companies, so check the exchange announcement.">⚑ ${esc(s.event)}</span>` : '';
+  function scorecardCard(){
+    const S = D.scorecard;
+    const head = '<h2>Live scorecard: what the Strength buckets did after each daily snapshot</h2>';
+    if(!S || !S.days) return `<div class="card wide">${head}<div class="none">Collecting. The builder now saves every stock's Strength once a day. The first results appear 5 trading days after the first snapshot, the 20-day column after about a month.</div></div>`;
+    const B = ['BUY','HOLD','WAIT','AVOID'];
+    const cell = (b,n) => { const v = b && b[n]; if(!v || v.n===0) return '<td class="none">–</td>'; return `<td><span class="${sign(v.avg)}">${v.avg>0?'+':''}${v.avg.toFixed(2)}%</span> <span class="none" style="font-size:11px">hit ${v.hit}% · n ${v.n}</span></td>`; };
+    const rows = ['5','20','60'].map(h=>{ const e = (S.horizons||{})[h]||{};
+      return `<tr><td>${h} days</td>${e.buckets ? B.map(b=>cell(e.buckets,b)).join('') : `<td colspan="4" class="none">not enough history yet</td>`}<td class="none">${e.dates||0}</td></tr>`; }).join('');
+    return `<div class="card wide">${head}
+      <div class="tablewrap" style="max-height:none"><table><thead><tr><th>After</th>${B.map(b=>`<th>${b}</th>`).join('')}<th>Snapshot days</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="none" style="font-size:12px;margin-top:6px">Average return versus the average of all 100 stocks over the same window, entering at the next day's open. "hit" is the share of cases that beat the average; "n" counts stock-days that overlap, so it looks more certain than it is. Since ${esc(S.since)}, ${S.days} snapshot day(s). These are your own forward results, free of backtest bias, but small samples swing a lot: wait for several months before trusting them.</div></div>`;
+  }
+  function sectorCard(rowsIn){
+    const buys = rowsIn.filter(s=>s.signal==='BUY');
+    if(!buys.length) return '';
+    if(!buys.some(s=>s.sector)) return '';
+    const g = {}; buys.forEach(s=>{ const k = s.sector||'Unknown'; (g[k]=g[k]||[]).push(s.symbol); });
+    const list = Object.entries(g).sort((a,b)=>b[1].length-a[1].length);
+    const top = list[0], share = top[1].length/buys.length*100;
+    return `<div class="card wide"><h2>BUY stocks by sector</h2>` + list.map(([k,v])=>`<div class="ev"><span class="t">${esc(k)} <span class="none">${v.length}</span></span><span class="s">${v.join(', ')}</span></div>`).join('') +
+      `<div class="none" style="font-size:12px;margin-top:6px">${share>=40 && buys.length>=5 ? `<b>${esc(top[0])} is ${Math.round(share)}% of the BUY list.</b> Several stocks in one sector are largely one bet. ` : ''}Spread across sectors before sizing positions.</div></div>`;
+  }
   function reliabilityCard(){
     if(LEGACY) return `<div class="card wide"><h2>How reliable is this Signal?</h2><div class="none">The older exhaustion-based Signal is switched on. A backtest on 2012–2026 data did not support its REDUCE, WATCH ↺ and BUY ↺ calls, so treat them as information only.</div></div>`;
     return `<div class="card wide"><h2>How reliable is this Signal?</h2>
@@ -440,7 +464,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div class="row"><span>Neutral</span><b>${B.neutral}</b></div>
         <div class="row"><span>Bearish</span><b class="dn">${B.bearish}</b></div></div>`;
     }
-    top += reliabilityCard();
+    top += reliabilityCard() + scorecardCard() + sectorCard(S);
     if(tab===keys[0]) top += marketCards();
     else top += `<div class="card"><h2>Market context</h2><span class="none">India VIX, Nifty options (PCR, OI) and FII/DII flows are market-wide and shown on the ${D.universes[keys[0]].name} tab.</span></div>`;
 
@@ -480,6 +504,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['pb','PB',s=>fmt(s.pb,2),'','Price/book (Yahoo)'],
     ['graham','Graham ₹',s=>fmt(s.graham,0),'','Graham number = √(22.5 × EPS × book value per share)'],
     ['graham_gap','Graham gap %',s=>s.graham_gap==null?'–':`<span class="${sign(s.graham_gap)}">${s.graham_gap>0?'+':''}${fmt(s.graham_gap,0)}</span>`,'','Graham value vs the last close. +20 means the price is 20% below the Graham value; negative means above it'],
+    ['sector','Sector',sectorCell,'','Sector from Yahoo'],
+    ['event_days','Events',eventCell,'c','Results or ex-dividend date in the next few weeks (Yahoo data: check the exchange)'],
     ['rs_rank','RS rank',s=>s.rs_rank==null?'–':`<span class="${s.rs_rank>=80?'up':s.rs_rank<=20?'dn':''}">${s.rs_rank}</span>`,'','3-month return vs the index, ranked 0–100 within this tab'],
     ['atr_pct','ATR %',s=>fmt(s.atr_pct),'','Average daily range as % of price'],
     ['st_dist','To ST %',s=>fmt(s.st_dist,1),'','Price minus supertrend line, as % of price'],
@@ -556,7 +582,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
     $('#meta').textContent = `${TIMING} · last completed 1H bar started ${HD.last_bar} IST${HM?' · 15-min bar '+HM.last_bar:''} · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
       (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
-    let top = changesCard(null) + reliabilityCard();
+    let top = changesCard(null) + reliabilityCard() + scorecardCard() + sectorCard(rows);
     Object.keys(HD.indices).forEach(k=>{
       const I = HD.indices[k];
       top += `<div class="card"><h2>${esc(I.name)} · hourly</h2>
@@ -622,6 +648,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['mfi','MFI',s=>fmt(s.mfi,1),'','Hourly MFI'],
     ['adx','ADX',s=>fmt(s.adx,1),'','Hourly ADX'],
     ['atr_pct','ATR %',s=>fmt(s.atr_pct),'','Average hourly range as % of price'],
+    ['sector','Sector',sectorCell,'','Sector from Yahoo'],
+    ['event_days','Events',eventCell,'c','Results or ex-dividend date in the next few weeks (Yahoo data: check the exchange)'],
     ['rs_rank','RS rank',s=>s.rs_rank==null?'–':`<span class="${s.rs_rank>=80?'up':s.rs_rank<=20?'dn':''}">${s.rs_rank}</span>`,'','Daily 3-month relative strength rank (from the daily tab)'],
     ['d_rsi','Daily RSI',s=>fmt(s.d_rsi,1),'','Daily RSI, for context'],
     ['d_adx','Daily ADX',s=>fmt(s.d_adx,1),'','Daily ADX, for context'],
@@ -777,13 +805,67 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <div class="card kpi"><h2>Total P&L</h2><div class="big">${money(val-inv)}</div>${pct((val/inv-1)*100)}</div>
       <div class="card kpi"><h2>Today</h2><div class="big">${money(day)}</div>${pct(day/(val-day)*100)}</div>
       <div class="card kpi"><h2>Stocks</h2><div class="big">${MINE.length}</div><div class="none">${H.length} held · ${MINE.length-H.length} watched</div></div></div>`;
+    const sv = {}; let svt = 0;
+    H.forEach(o=>{ if(o.value>0){ const k = o.q.d.sector||'Unknown'; sv[k] = (sv[k]||0) + o.value; svt += o.value; } });
+    const sl = Object.entries(sv).sort((a,b)=>b[1]-a[1]);
+    if(sl.length > 0 && svt > 0){
+      const top = sl[0];
+      h += `<div class="card wide"><h2>Holdings by sector (by current value)</h2>` + sl.map(([k,v])=>`<div class="blabel"><span>${esc(k)}</span><b>${(v/svt*100).toFixed(0)}% · ${rupee(v)}</b></div><div class="bar"><i style="width:${v/svt*100}%"></i></div>`).join('') +
+        `<div class="none" style="font-size:12px;margin-top:6px">${top[1]/svt>=0.4 && sl.length>1 ? `<b>${esc(top[0])} is ${(top[1]/svt*100).toFixed(0)}% of your holdings.</b> ` : ''}Stocks in the same sector tend to move together, so this is the real size of that bet. Only Nifty 50 / Next 50 holdings are counted.</div></div>`;
+    }
     const ord = {BUY:0,REDUCE:1,WATCH:2,HOLD:3,WAIT:4,AVOID:5};
-    const need = rows.filter(o=>o.q && (['BUY','REDUCE','WATCH'].includes(o.q.sig) || (o.qty>0 && o.q.sig==='AVOID') || o.q.d.exh>=2 || o.q.d.jump)).sort((a,b)=>(ord[a.q.sig]-ord[b.q.sig]));
-    h += `<div class="card wide"><h2>Needs a look</h2>` + (need.length ? need.map(o=>`<div class="ev"><span class="t">${esc(o.it.sym)} ${o.qty>0?'<span class="none">held</span>':'<span class="none">watching</span>'}</span><span class="s">${sigB(o.q.sig)} <span class="none">${esc(o.q.why||'')}</span></span></div>`).join('')
-      : '<span class="none">None of your stocks has a BUY signal (or an AVOID on a holding) or two exhaustion flags right now.</span>') + `</div>`;
+    const need = rows.filter(o=>o.q && (['BUY','REDUCE','WATCH'].includes(o.q.sig) || (o.qty>0 && o.q.sig==='AVOID') || o.q.d.exh>=2 || o.q.d.jump || (o.q.d.event_days!=null && o.q.d.event_days<=7))).sort((a,b)=>(ord[a.q.sig]-ord[b.q.sig]));
+    h += `<div class="card wide"><h2>Needs a look</h2>` + (need.length ? need.map(o=>`<div class="ev"><span class="t">${esc(o.it.sym)} ${o.qty>0?'<span class="none">held</span>':'<span class="none">watching</span>'}</span><span class="s">${sigB(o.q.sig)} ${o.q.d.event?`<span class="badge Neutral" title="Yahoo date: check the exchange">⚑ ${esc(o.q.d.event)}</span> `:''}<span class="none">${esc(o.q.why||'')}</span></span></div>`).join('')
+      : '<span class="none">None of your stocks has a BUY signal (or an AVOID on a holding), two exhaustion flags, or results due within a week.</span>') + `</div>`;
     const C = D.changes, mine = C && !C.first_run ? (C.log||[]).filter(c=>MSET.has(c.symbol)) : [];
     h += `<div class="card wide"><h2>Recent signal changes in your stocks</h2>` + (mine.length ? mine.slice(0,40).map(c=>`<div class="ev"><span class="t">${esc(c.symbol)} <span class="none">${esc(c.t.slice(5))}</span></span><span class="s">${sigB(c.from)} → ${sigB(c.to)} <span class="none">${esc(c.why||'')}</span></span></div>`).join('') : '<span class="none">None in the last 14 days (or the log has just started).</span>') + `</div>`;
     return h;
+  }
+
+  const RISK_KEY = 'nifty_risk_v1';
+  function sizePanel(){
+    let st = {risk:5000, method:'st', sym:'', stop:''};
+    try{ Object.assign(st, JSON.parse(localStorage.getItem(RISK_KEY)||'{}')); }catch(e){}
+    const opts = Object.keys(LOOK).sort().map(x=>`<option value="${esc(x)}">`).join('');
+    return `<div class="card wide"><h2>Position size from a stop</h2>
+      <p class="none" style="margin-top:0">Decide how much you are willing to lose if the stop is hit, and this gives the quantity. It is arithmetic, not advice, and it assumes the stop actually fills at that price (gaps can be worse). Your inputs stay in this browser.</p>
+      <div class="form">
+        <label>Symbol<input id="z-sym" list="z-list" placeholder="e.g. ICICIBANK" value="${esc(st.sym)}" autocomplete="off"></label>
+        <label>Most you accept losing on this trade ₹<input id="z-risk" type="number" min="0" step="100" value="${esc(st.risk)}"></label>
+        <label>Entry price ₹ (blank = last price)<input id="z-entry" type="number" min="0" step="0.05"></label>
+        <label>Stop from<select id="z-method"><option value="st" ${st.method==='st'?'selected':''}>Daily supertrend line</option><option value="atr" ${st.method==='atr'?'selected':''}>2 × daily ATR below entry</option><option value="custom" ${st.method==='custom'?'selected':''}>My own price</option></select></label>
+        <label>My own stop price ₹<input id="z-stop" type="number" min="0" step="0.05" value="${esc(st.stop)}"></label>
+      </div><datalist id="z-list">${opts}</datalist></div>
+      <div class="card wide" id="z-out"></div>`;
+  }
+  function sizeCalc(){
+    const g = id => document.getElementById(id);
+    const sym = normSym(g('z-sym').value), risk = +g('z-risk').value, method = g('z-method').value;
+    try{ localStorage.setItem(RISK_KEY, JSON.stringify({risk, method, sym, stop:g('z-stop').value})); }catch(e){}
+    const out = g('z-out'), q = quote(sym);
+    if(!sym || !q){ out.innerHTML = `<span class="none">${sym ? 'No live data for '+esc(sym)+' (only Nifty 50 / Next 50 stocks).' : 'Pick a stock.'}</span>`; return; }
+    const d = q.d, entry = +g('z-entry').value || q.px;
+    let stop = null, how = '';
+    if(method==='st'){ if(d.st_dir>0){ stop = d.st_line; how = 'daily supertrend line'; } else how = 'The daily supertrend is down, so it is above the price and gives no stop. Use the ATR method or your own price.'; }
+    else if(method==='atr'){ stop = entry*(1 - 2*d.atr_pct/100); how = `2 × daily ATR (${fmt(d.atr_pct)}% of price)`; }
+    else { stop = +g('z-stop').value || null; how = 'your own price'; }
+    let h = `<h2>${esc(sym)} · entry ${rupee(entry)}</h2>`;
+    if(!stop || stop >= entry || !(risk>0)){
+      out.innerHTML = h + `<span class="none">${!(risk>0) ? 'Enter the amount you accept losing.' : !stop ? esc(how) : 'The stop must be below the entry price.'}</span>`; return;
+    }
+    const per = entry - stop, qty = Math.floor(risk/per), val = qty*entry, dist = per/entry*100;
+    const warn = [];
+    if(dist < d.atr_pct) warn.push(`The stop is only ${fmt(dist)}% away, less than one day's typical range (${fmt(d.atr_pct)}%). It is likely to be hit by ordinary noise.`);
+    if(d.event_days!=null && d.event_days<=7) warn.push(`${esc(d.event)} is close. Results can gap a price straight through a stop.`);
+    if(q.sig!=='BUY') warn.push(`The Signal is ${q.sig}, not BUY.`);
+    if(d.exh>=2) warn.push(`${d.exh} daily exhaustion flags: the up-move looks tired.`);
+    out.innerHTML = h + `<div class="kpis">
+      <div class="card kpi"><h2>Quantity</h2><div class="big">${qty.toLocaleString('en-IN')}</div><div class="none">shares</div></div>
+      <div class="card kpi"><h2>Position value</h2><div class="big">${rupee(val)}</div><div class="none">at ${rupee(entry)}</div></div>
+      <div class="card kpi"><h2>Stop</h2><div class="big">${rupee(stop)}</div><div class="none">${esc(how)}</div></div>
+      <div class="card kpi"><h2>Loss if stopped</h2><div class="big">${rupee(qty*per)}</div><div class="none">${fmt(dist)}% below entry</div></div></div>` +
+      (warn.length ? `<ul style="margin:8px 0 0 18px">${warn.map(w=>`<li>${w}</li>`).join('')}</ul>` : '') +
+      `<div class="none" style="font-size:12px;margin-top:6px">Quantity = amount you accept losing ÷ (entry − stop), rounded down. Brokerage, taxes and slippage are not included.</div>`;
   }
 
   function manage(){
@@ -819,9 +901,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function renderMine(){
     $('#meta').textContent = `My stocks · prices: ${hDate && hDate > D.asof ? 'latest completed hourly bar ('+HD.last_bar+' IST)' : 'daily close of '+D.asof} · stored in this browser only`;
     const body = $('#mine-body');
-    body.innerHTML = sub==='overview' ? overview() : sub==='holdings' ? holdingsTable() : sub==='watchlist' ? watchTable() : manage();
+    body.innerHTML = sub==='overview' ? overview() : sub==='holdings' ? holdingsTable() : sub==='watchlist' ? watchTable() : sub==='size' ? sizePanel() : manage();
     body.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ editing=b.dataset.edit; mineMsg=''; sub='manage'; setHash(); renderAll(); window.scrollTo(0,0); });
     body.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(confirm('Remove '+b.dataset.del+' from My stocks?')){ MINE = MINE.filter(x=>x.sym!==b.dataset.del); saveMine(); renderAll(); } });
+    if(sub==='size'){ ['z-sym','z-risk','z-entry','z-method','z-stop'].forEach(id=>document.getElementById(id).addEventListener('input',sizeCalc)); sizeCalc(); return; }
     if(sub!=='manage') return;
     const msg = t => { mineMsg = t; $('#m-msg').textContent = t; };
     $('#m-save').onclick = ()=>{ const t = upsert($('#m-sym').value, +$('#m-qty').value, +$('#m-avg').value, $('#m-note').value.trim()); editing=null; mineMsg=t; renderAll(); };

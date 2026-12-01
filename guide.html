@@ -335,6 +335,14 @@ a{color:var(--accent)}
 <td>Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels</td>
 </tr>
 <tr>
+<td><code>signal_snapshots.csv</code></td>
+<td>Written by the builder: every stock's Strength and Signal once per daily candle. It feeds the live scorecard</td>
+</tr>
+<tr>
+<td><code>fundamentals_history.csv</code></td>
+<td>Written by the builder: a daily snapshot of price, EPS, PE, forward PE, PB, book value and sector, so valuation ideas can be tested later on your own data</td>
+</tr>
+<tr>
 <td><code>notes.html</code></td>
 <td>Your notes editor. Opened by "📝 My notes" on the dashboard. Type, and it saves to <code>notes.md</code> in the repo (needs a GitHub token, see below)</td>
 </tr>
@@ -773,7 +781,16 @@ python build_data.py
 <h2 id="notes-page">Notes page</h2>
 <p><code>notes.html</code> is a simple editor that saves into <code>notes.md</code> through the GitHub API. It shows your last local copy instantly, then fetches the repo copy, and it never overwrites what you are typing. It saves 15 seconds after you stop typing, when you switch tabs, on <strong>Save</strong> or Ctrl+S.</p>
 <p>First time: click ⚙ and paste a <strong>fine-grained GitHub token</strong> limited to this repo with <em>Contents: Read and write</em>. The token lives only in that browser's localStorage and goes only to api.github.com; do not use a broad token. Without a token the page is read-only. If the file was edited elsewhere you get a "Keep mine / Load theirs" choice instead of a silent overwrite.</p>
-<p><code>vercel.json</code> has an <code>ignoreCommand</code>, so a commit that changes only <code>notes.md</code> does not trigger a new Vercel deploy (the page reads and writes through the API, so it does not need one).</p></article></div>
+<p><code>vercel.json</code> has an <code>ignoreCommand</code>, so a commit that changes only <code>notes.md</code> does not trigger a new Vercel deploy (the page reads and writes through the API, so it does not need one).</p>
+<h2 id="live-scorecard-sector-events-and-position-size">Live scorecard, sector, events and position size</h2>
+<ul>
+<li><strong>Live scorecard</strong> (Summary tabs). Each daily candle the builder saves every stock's Strength and Signal to <code>signal_snapshots.csv</code>. The scorecard then shows, for BUY / HOLD / WAIT / AVOID, the average return 5, 20 and 60 trading days later versus the average of all 100 stocks (entry at the next day's open), with the hit rate and the count. It is your own forward record, free of backtest bias. It starts empty and fills in over weeks; do not read much into it before a few months. The file also stores whether the Nifty was above or below its 200 DMA that day, for a later look at market regimes.</li>
+<li><strong>Sector</strong> column and <strong>BUY stocks by sector</strong> card: Yahoo's sector for each stock. The card warns when one sector is 40% or more of the BUY list. <strong>Holdings by sector</strong> in My stocks → Overview shows the real concentration of what you hold.</li>
+<li><strong>Events</strong> column (⚑): results or ex-dividend dates within the next 21 / 14 days, from Yahoo. Indian company dates can be estimates, so check the exchange. My stocks → Overview lists a held or watched stock under "Needs a look" when results are within a week.</li>
+<li><strong>Position size</strong> (My stocks tab): enter the most you accept losing on a trade; it uses the daily supertrend line, 2 x daily ATR below the entry, or your own price as the stop, and returns the quantity. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.</li>
+<li><strong>Index list changes.</strong> When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.</li>
+<li><strong>fundamentals_history.csv</strong> grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.</li>
+</ul></article></div>
 <script>
 (function(){
   var doc = document.getElementById('doc'), hs = doc.querySelectorAll('h2');

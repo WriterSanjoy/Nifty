@@ -12,6 +12,7 @@ The data source is isolated in fetch_prices(), so it can later be swapped for
 Dhan's historical-data API without touching any indicator logic.
 """
 import json
+import os
 import math
 import time
 import sys
@@ -900,7 +901,7 @@ def build_hourly(uni, universes):
             hr.update(symbol=r["symbol"], universe=key, daily_label=r["label"], daily_score=r["score"],
                       rs_rank=r.get("rs_rank"), setup=classify_setup(r["label"], hr),
                       d_rsi=r["rsi"], d_adx=r["adx"], d_fisher_dir=r["fisher_dir"], exh=r["exh"], exh_side=r["exh_side"],
-                      strength=r.get("strength"))
+                      strength=r.get("strength"), sector=r.get("sector"), event=r.get("event"), event_days=r.get("event_days"))
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             out["stocks"].append(hr)
@@ -939,12 +940,23 @@ def _num(v):
         return None
 
 
+def _epoch_date(v):
+    """Yahoo gives some dates as epoch seconds. Returns 'YYYY-MM-DD' (IST) or None."""
+    try:
+        return dt.datetime.fromtimestamp(float(v), IST).strftime("%Y-%m-%d") if v else None
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
 def _one_fund(sym):
     import yfinance as yf
     info = yf.Ticker(yahoo(sym)).info or {}
     return {"eps": _num(info.get("trailingEps")), "bvps": _num(info.get("bookValue")),
             "pe": _num(info.get("trailingPE")), "fpe": _num(info.get("forwardPE")),
-            "pb": _num(info.get("priceToBook")), "feps": _num(info.get("forwardEps"))}
+            "pb": _num(info.get("priceToBook")), "feps": _num(info.get("forwardEps")),
+            "sector": info.get("sector") or None,
+            "next_results": _epoch_date(info.get("earningsTimestampStart") or info.get("earningsTimestamp")),
+            "ex_div": _epoch_date(info.get("exDividendDate"))}
 
 
 def graham_number(eps, bvps, ltp=None, pb=None):
@@ -967,7 +979,8 @@ def load_fundamentals(symbols, stamp, fetch=None, workers=6):
     if fetched:
         try:
             age = dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - dt.datetime.strptime(fetched, "%Y-%m-%d %H:%M")
-            fresh = age < dt.timedelta(hours=FUND_MAX_AGE_H) and all(s in data for s in symbols)
+            fresh = (age < dt.timedelta(hours=FUND_MAX_AGE_H) and all(s in data for s in symbols)
+                     and all("sector" in data[s] for s in symbols))     # an older cache without sector/event dates is refetched once
         except ValueError:
             pass
     if fresh:
@@ -1004,13 +1017,135 @@ def load_fundamentals(symbols, stamp, fetch=None, workers=6):
     return got, stamp, note
 
 
+EVENT_RESULTS_DAYS, EVENT_DIV_DAYS = 21, 14        # show a results or ex-dividend date only when it is this close
+
+
+def upcoming_events(f, today):
+    """Soonest-first list of (days, text) for results and ex-dividend dates that are close. Yahoo's dates for Indian
+    companies can be estimates, so the dashboard labels them 'check'."""
+    ev = []
+    for key, label, span in (("next_results", "Results", EVENT_RESULTS_DAYS), ("ex_div", "Ex-div", EVENT_DIV_DAYS)):
+        v = f.get(key)
+        if not v:
+            continue
+        try:
+            d = dt.date.fromisoformat(v)
+        except ValueError:
+            continue
+        days = (d - today).days
+        if 0 <= days <= span:
+            ev.append((days, f"{label} {d.strftime('%d %b')}"))
+    return sorted(ev)
+
+
 def apply_fundamentals(rows, fund):
+    today = now_ist().date()
     for r in rows:
         f = fund.get(r["symbol"]) or {}
+        ev = upcoming_events(f, today)
+        r["sector"] = f.get("sector")
+        r["event"] = " · ".join(t for _, t in ev) or None
+        r["event_days"] = ev[0][0] if ev else None
         g = graham_number(f.get("eps"), f.get("bvps"), r["close"], f.get("pb"))
         r.update({"eps": f.get("eps"), "pe": f.get("pe"), "fpe": f.get("fpe"), "pb": f.get("pb"),
                   "bvps": f.get("bvps"), "graham": None if g is None else round(g, 1),
                   "graham_gap": None if g is None or not r["close"] else round((g / r["close"] - 1) * 100, 1)})
+
+
+# --------------------------- daily fundamentals history (so value ideas can be tested later, from your own data)
+FUND_HIST_FILE = "fundamentals_history.csv"
+FUND_HIST_COLS = ["asof", "symbol", "close", "eps", "pe", "fpe", "pb", "bvps", "sector"]
+
+
+def _replace_rows(path, header, asof, new_lines):
+    """Rewrite one date's rows in a CSV (one set of rows per date; later runs on the same date replace them)."""
+    keep = []
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        keep = [ln for ln in lines[1:] if ln and not ln.startswith(asof + ",")]
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(header + "\n" + "\n".join(keep + new_lines) + "\n")
+
+
+def append_fund_history(universes, asof, folder="."):
+    import csv, io
+    lines = []
+    for u in universes.values():
+        for r in u["stocks"]:
+            buf = io.StringIO()
+            csv.writer(buf, lineterminator="").writerow([asof, r["symbol"], r.get("close"), r.get("eps"), r.get("pe"), r.get("fpe"),
+                                                         r.get("pb") if r.get("pb") is None else round(r["pb"], 3), r.get("bvps") if r.get("bvps") is None else round(r["bvps"], 2), r.get("sector") or ""])
+            lines.append(buf.getvalue())
+    _replace_rows(os.path.join(folder, FUND_HIST_FILE), ",".join(FUND_HIST_COLS), asof, lines)
+
+
+# ---------------------------------- live scorecard: what the Strength buckets did after each daily snapshot
+SNAP_FILE = "signal_snapshots.csv"
+SNAP_COLS = ["asof", "symbol", "universe", "strength", "signal", "regime"]
+SCORE_HORIZONS = (5, 20, 60)
+SCORE_BUCKETS = ("BUY", "HOLD", "WAIT", "AVOID")
+
+
+def nifty_regime(close):
+    """'above 200 DMA' or 'below 200 DMA' for the Nifty index, '' when there is not enough history."""
+    if close is None or len(close) < 200:
+        return ""
+    return "above 200 DMA" if float(close.iloc[-1]) > float(close.rolling(200).mean().iloc[-1]) else "below 200 DMA"
+
+
+def append_snapshot(universes, asof, regime, folder="."):
+    lines = []
+    for key, u in universes.items():
+        for r in u["stocks"]:
+            lines.append(",".join([asof, r["symbol"], key, "" if r.get("strength") is None else str(r["strength"]),
+                                   r.get("signal") or "", regime]))
+    _replace_rows(os.path.join(folder, SNAP_FILE), ",".join(SNAP_COLS), asof, lines)
+
+
+def build_scorecard(data, folder=".", yahoo_fn=None):
+    """Forward results of the daily Strength snapshots. For each snapshot day t and stock: enter at the next day's open,
+    exit at the close N trading days after t, and subtract the average of all snapshot stocks over the same window,
+    so the numbers are 'vs the average stock' (costs cancel out). Returns a dict for data.json."""
+    yahoo_fn = yahoo_fn or yahoo
+    path = os.path.join(folder, SNAP_FILE)
+    out = {"since": None, "last": None, "days": 0, "horizons": {}}
+    if not os.path.exists(path):
+        return out
+    snaps = pd.read_csv(path, dtype={"asof": str, "symbol": str})
+    if snaps.empty:
+        return out
+    snaps["strength"] = pd.to_numeric(snaps["strength"], errors="coerce")
+    out.update(since=str(snaps["asof"].min()), last=str(snaps["asof"].max()), days=int(snaps["asof"].nunique()))
+    recs = []
+    for sym, g in snaps.groupby("symbol"):
+        df = data.get(yahoo_fn(sym))
+        if df is None or len(df) < 3:
+            continue
+        dates = pd.Index(pd.to_datetime(df.index).strftime("%Y-%m-%d"))
+        pos = dates.get_indexer(g["asof"].tolist())
+        o, c = df["Open"].to_numpy(float), df["Close"].to_numpy(float)
+        for (_, row), i in zip(g.iterrows(), pos):
+            if i < 0 or i + 1 >= len(df):
+                continue
+            rec = {"asof": row["asof"], "signal": row["signal"], "strength": row["strength"]}
+            for n in SCORE_HORIZONS:
+                rec[n] = c[i + n] / o[i + 1] - 1 if i + n < len(df) and o[i + 1] > 0 else np.nan
+            recs.append(rec)
+    R = pd.DataFrame(recs)
+    for n in SCORE_HORIZONS:
+        entry = {"dates": 0, "buckets": None}
+        if len(R) and R[n].notna().any():
+            ok = R[R[n].notna()].copy()
+            ok["ex"] = (ok[n] - ok.groupby("asof")[n].transform("mean")) * 100
+            entry["dates"] = int(ok["asof"].nunique())
+            entry["buckets"] = {}
+            for b in SCORE_BUCKETS:
+                x = ok[ok["signal"] == b]["ex"]
+                entry["buckets"][b] = {"n": int(len(x)), "avg": None if not len(x) else round(float(x.mean()), 2),
+                                       "hit": None if not len(x) else round(float((x > 0).mean() * 100))}
+        out["horizons"][str(n)] = entry
+    return out
 
 
 # --------------------------------------------- permanent signal history (one small CSV per year)
@@ -1306,6 +1441,25 @@ def main():
         warnings.append(fnote)
     for u in universes.values():
         apply_fundamentals(u["stocks"], fund)
+    if asof and not (fnote and "could not be refreshed" in fnote):
+        try:
+            append_fund_history(universes, asof)
+        except Exception as e:
+            warnings.append(f"Fundamentals history not saved: {e}")
+    today_s = now_ist().strftime("%Y-%m-%d")           # who joined or left an index; the note stays visible for 14 days
+    list_changes = [c for c in ((prev or {}).get("list_changes") or [])
+                    if (now_ist().date() - dt.date.fromisoformat(c["date"])).days <= 14]
+    for key, x in uni.items():
+        old = ((prev or {}).get("constituents") or {}).get(key)
+        if old:
+            new = set(x["symbols"])
+            added, removed = sorted(new - set(old)), sorted(set(old) - new)
+            if added or removed:
+                list_changes.append({"date": today_s, "text": f"{UNIVERSES[key]['name']} list changed: " +
+                                     "; ".join(p for p in ((f"added {', '.join(added)}" if added else ""),
+                                                           (f"removed {', '.join(removed)}" if removed else "")) if p)})
+    for c in list_changes:
+        warnings.append(f"{c['text']} (on {c['date']}). A newly listed stock has little price history, so Strength and some indicators appear only after about a year.")
     exp = expected_last_session(now_ist()).strftime("%Y-%m-%d")
     if asof and asof < exp:
         warnings.append(f"Latest daily candle is {asof}, but {exp} should be available. "
@@ -1346,6 +1500,14 @@ def main():
     elif prev:
         changes = prev.get("changes")                  # hourly not refreshed: keep the last log as it was
 
+    scorecard = None
+    try:
+        if asof:
+            append_snapshot(universes, asof, nifty_regime(nifty_close))
+        scorecard = build_scorecard(data)
+    except Exception as e:
+        warnings.append(f"Live scorecard not updated: {e}")
+        scorecard = (prev or {}).get("scorecard")
     out = {
         "generated_at": stamp + " IST",
         "generated_utc": now.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1355,6 +1517,9 @@ def main():
         "changes": changes,
         "warnings": warnings,
         "signal_model": SIGNAL_MODEL,
+        "constituents": {k: x["symbols"] for k, x in uni.items()},
+        "list_changes": list_changes,
+        "scorecard": scorecard,
         "market": build_market(data, asof),
     }
     with open("data.json", "w") as f:

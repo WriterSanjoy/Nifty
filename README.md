@@ -168,6 +168,8 @@ As a sanity check, the exhaustion rules were run on random price paths. On rando
 | `backtest.py` | Run on your PC: tests the legacy Signal and the Strength rank on that history; writes `backtest.html` and the tables in `backtest_out/` (factor tables, sweep, report.md) |
 | `signal_history_YYYY.csv` | Generated. Permanent log of every signal change with time and price, one small file per year (the forward test) |
 | `signals.json` | Generated. The last signal for each stock plus a 14-day log of signal changes, used for the "Signal changes" panels |
+| `signal_snapshots.csv` | Written by the builder: every stock's Strength and Signal once per daily candle. It feeds the live scorecard |
+| `fundamentals_history.csv` | Written by the builder: a daily snapshot of price, EPS, PE, forward PE, PB, book value and sector, so valuation ideas can be tested later on your own data |
 | `notes.html` | Your notes editor. Opened by "📝 My notes" on the dashboard. Type, and it saves to `notes.md` in the repo (needs a GitHub token, see below) |
 | `notes.md` | Your notes (Markdown; emojis and Bengali work). The refresh job never touches it |
 | `README.md` | This document |
@@ -444,3 +446,12 @@ Because the page's "Signal changes" log keeps only 14 days, this CSV is the long
 First time: click ⚙ and paste a **fine-grained GitHub token** limited to this repo with *Contents: Read and write*. The token lives only in that browser's localStorage and goes only to api.github.com; do not use a broad token. Without a token the page is read-only. If the file was edited elsewhere you get a "Keep mine / Load theirs" choice instead of a silent overwrite.
 
 `vercel.json` has an `ignoreCommand`, so a commit that changes only `notes.md` does not trigger a new Vercel deploy (the page reads and writes through the API, so it does not need one).
+
+## Live scorecard, sector, events and position size
+
+- **Live scorecard** (Summary tabs). Each daily candle the builder saves every stock's Strength and Signal to `signal_snapshots.csv`. The scorecard then shows, for BUY / HOLD / WAIT / AVOID, the average return 5, 20 and 60 trading days later versus the average of all 100 stocks (entry at the next day's open), with the hit rate and the count. It is your own forward record, free of backtest bias. It starts empty and fills in over weeks; do not read much into it before a few months. The file also stores whether the Nifty was above or below its 200 DMA that day, for a later look at market regimes.
+- **Sector** column and **BUY stocks by sector** card: Yahoo's sector for each stock. The card warns when one sector is 40% or more of the BUY list. **Holdings by sector** in My stocks → Overview shows the real concentration of what you hold.
+- **Events** column (⚑): results or ex-dividend dates within the next 21 / 14 days, from Yahoo. Indian company dates can be estimates, so check the exchange. My stocks → Overview lists a held or watched stock under "Needs a look" when results are within a week.
+- **Position size** (My stocks tab): enter the most you accept losing on a trade; it uses the daily supertrend line, 2 x daily ATR below the entry, or your own price as the stop, and returns the quantity. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
+- **Index list changes.** When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
+- **fundamentals_history.csv** grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.
