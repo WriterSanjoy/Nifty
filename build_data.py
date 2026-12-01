@@ -1162,7 +1162,13 @@ def fetch_gift():
         hdr = {"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "application/json, text/plain, */*",
                "Accept-Language": "en-US,en;q=0.9", "Referer": "https://zerodha.com/market/giftnifty/",
                "Origin": "https://zerodha.com"}
-        r = requests.get(GIFT_API, headers=hdr, timeout=20)
+        ses = requests.Session()
+        try:                                              # open the page first so the feed sees the same cookies a browser has
+            ses.get("https://zerodha.com/market/giftnifty/", headers={"User-Agent": hdr["User-Agent"], "Accept": "text/html,*/*",
+                                                                      "Accept-Language": hdr["Accept-Language"]}, timeout=20)
+        except Exception:
+            pass
+        r = ses.get(GIFT_API, headers=hdr, timeout=20)
         if r.status_code != 200:
             print(f"  Gift Nifty not read: HTTP {r.status_code}; reply starts: {r.text[:120]!r}")
             return None
