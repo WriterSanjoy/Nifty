@@ -1159,9 +1159,18 @@ def fetch_gift():
     Unofficial, so it is wrapped to never break the build: any problem returns None and the strip shows only the link."""
     try:
         import requests
-        r = requests.get(GIFT_API, headers={"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "application/json"}, timeout=15)
-        r.raise_for_status()
-        c = r.json()["GIFTNIFTY"]["data"]["candles"]
+        hdr = {"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "application/json, text/plain, */*",
+               "Accept-Language": "en-US,en;q=0.9", "Referer": "https://zerodha.com/market/giftnifty/",
+               "Origin": "https://zerodha.com"}
+        r = requests.get(GIFT_API, headers=hdr, timeout=20)
+        if r.status_code != 200:
+            print(f"  Gift Nifty not read: HTTP {r.status_code}; reply starts: {r.text[:120]!r}")
+            return None
+        try:
+            c = r.json()["GIFTNIFTY"]["data"]["candles"]
+        except Exception:
+            print(f"  Gift Nifty not read: reply was not the expected JSON; starts: {r.text[:120]!r}")
+            return None
         if len(c) < 2:
             return None
         last, prev = c[-1], c[-2]
