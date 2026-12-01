@@ -13,6 +13,7 @@ Dhan's historical-data API without touching any indicator logic.
 """
 import json
 import math
+import time
 import sys
 import datetime as dt
 
@@ -618,6 +619,14 @@ H = dict(
     hot_rsi=72,                      # "Extended": hourly RSI at or above this
     min_bars=120,                    # fewer hourly bars than this: the stock is left out of the tab
 )
+M15 = dict(
+    ema_fast=20, ema_slow=50, st_len=10, st_mult=3.0,
+    adx_len=14, rsi_len=14, mfi_len=14,
+    fresh=8,                         # a flip within this many 15-minute bars (about two hours) is "fresh"
+    pull_rsi=50, hot_rsi=75,
+    min_bars=200,
+)
+M15_PERIOD = "30d"                   # Yahoo keeps only about 60 days of 15-minute bars
 HOURLY_PERIOD = "6mo"                # Yahoo allows hourly history for the last 730 days
 
 
@@ -634,6 +643,45 @@ def drop_incomplete_hourly(d):
         end = min(s + dt.timedelta(hours=1), s.replace(hour=15, minute=30, second=0, microsecond=0))
         keep.append(end <= n)
     return d[np.array(keep, dtype=bool)]
+
+
+def drop_incomplete_intraday(d, minutes):
+    """Completed bars only (IST). A bar is complete once its interval has ended; the last bar of the session ends at 15:30."""
+    if not len(d):
+        return d
+    d = d.copy()
+    d.index = d.index.tz_localize(IST) if d.index.tz is None else d.index.tz_convert(IST)
+    n = now_ist()
+    keep = [min(s + dt.timedelta(minutes=minutes), s.replace(hour=15, minute=30, second=0, microsecond=0)) <= n
+            for s in d.index.to_pydatetime()]
+    return d[np.array(keep, dtype=bool)]
+
+
+def fetch_m15(tickers, period=M15_PERIOD, batch=40):
+    """15-minute OHLCV per ticker via Yahoo Finance, fetched in batches. Returns {ticker: DataFrame}."""
+    import yfinance as yf
+    out = {}
+    for i in range(0, len(tickers), batch):
+        part = tickers[i:i + batch]
+        raw = None
+        for attempt in range(2):
+            try:
+                raw = yf.download(part, period=period, interval="15m", group_by="ticker",
+                                  auto_adjust=True, progress=False, threads=True)
+                break
+            except Exception:
+                time.sleep(2)
+        if raw is None:
+            continue
+        for t in part:
+            try:
+                d = raw[t][["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+            except KeyError:
+                continue
+            d = drop_incomplete_intraday(d, 15)
+            if len(d):
+                out[t] = d
+    return out
 
 
 def fetch_hourly(tickers, period=HOURLY_PERIOD):
@@ -654,19 +702,20 @@ def fetch_hourly(tickers, period=HOURLY_PERIOD):
     return out
 
 
-def analyze_hourly(df):
-    """Hourly trend state, momentum and distance from the hourly EMAs for one instrument."""
-    if df is None or len(df) < H["min_bars"]:
+def analyze_hourly(df, p=None):
+    """Trend state, momentum and distance from the EMAs for one instrument. p = parameter set: H for hourly bars, M15 for 15-minute bars."""
+    p = p or H
+    if df is None or len(df) < p["min_bars"]:
         return None
     h, l, c = df["High"], df["Low"], df["Close"]
     v = df["Volume"].fillna(0)
-    ema_f = c.ewm(span=H["ema_fast"], adjust=False).mean()
-    ema_s = c.ewm(span=H["ema_slow"], adjust=False).mean()
-    st_dir, _ = supertrend(h, l, c, H["st_len"], H["st_mult"])
-    adx_, pdi, mdi = adx(h, l, c, H["adx_len"])
-    rsi_ = rsi(c, H["rsi_len"])
+    ema_f = c.ewm(span=p["ema_fast"], adjust=False).mean()
+    ema_s = c.ewm(span=p["ema_slow"], adjust=False).mean()
+    st_dir, _ = supertrend(h, l, c, p["st_len"], p["st_mult"])
+    adx_, pdi, mdi = adx(h, l, c, p["adx_len"])
+    rsi_ = rsi(c, p["rsi_len"])
     has_vol = v.tail(60).sum() > 0
-    mfi_ = mfi(h, l, c, v, H["mfi_len"]) if has_vol else pd.Series(np.nan, index=c.index)
+    mfi_ = mfi(h, l, c, v, p["mfi_len"]) if has_vol else pd.Series(np.nan, index=c.index)
 
     close, d = float(c.iloc[-1]), int(st_dir.iloc[-1])
     flips = np.where(st_dir.values != d)[0]
@@ -684,20 +733,21 @@ def analyze_hourly(df):
     }
 
 
-def classify_setup(daily_label, hr):
+def classify_setup(daily_label, hr, p=None):
     """Combine the daily trend label with the hourly state into one plain-language setup.
     The rules are deliberately simple and live here so they are easy to change."""
+    p = p or H
     up = hr["st_dir"] > 0
-    fresh = hr["st_bars"] <= H["fresh"]
+    fresh = hr["st_bars"] <= p["fresh"]
     rsi_h = hr["rsi"] if hr["rsi"] is not None else 50
     if daily_label == "Bullish":
         if up and fresh:
             return "Re-entry trigger"        # hourly turned up inside a daily uptrend
         if not up and fresh:
             return "Early warning"           # hourly just turned down inside a daily uptrend
-        if up and rsi_h >= H["hot_rsi"]:
+        if up and rsi_h >= p["hot_rsi"]:
             return "Extended"
-        if up and hr["dist_ema20"] < 0 and rsi_h < H["pull_rsi"]:
+        if up and hr["dist_ema20"] < 0 and rsi_h < p["pull_rsi"]:
             return "Pullback"                # dip inside an uptrend, hourly trend still up
         if up:
             return "Trend intact"
@@ -705,6 +755,42 @@ def classify_setup(daily_label, hr):
     if daily_label == "Bearish":
         return "Bounce in downtrend" if (up and fresh) else "Downtrend: avoid"
     return "No daily trend"
+
+
+M15_FIELDS = ["state", "st_dir", "st_bars", "dist_ema20", "dist_ema50", "rsi", "mfi", "adx", "atr_pct"]
+
+
+def _arrow(x):
+    return 1 if x == "Up" or x == "Bullish" else (-1 if x == "Down" or x == "Bearish" else 0)
+
+
+def add_m15(out, tickers_by_row):
+    """Add 15-minute columns to each hourly row plus a three-timeframe alignment (daily, 1-hour, 15-minute).
+    Everything here is optional: any failure leaves the hourly block exactly as it was."""
+    md = fetch_m15(sorted({t for t in tickers_by_row.values() if t}))
+    if not md:
+        raise RuntimeError("no 15-minute data returned")
+    got = 0
+    for r in out["stocks"]:
+        m = analyze_hourly(md.get(tickers_by_row.get(r["symbol"])), M15)
+        if not m:
+            continue
+        got += 1
+        for k in M15_FIELDS:
+            r["m_" + k] = m[k]
+        r["m_setup"] = classify_setup(r["daily_label"], m, M15)
+        r["align"] = _arrow(r["daily_label"]) + _arrow(r["state"]) + _arrow(m["state"])
+    for key, ih in out["indices"].items():
+        m = analyze_hourly(md.get(tickers_by_row.get("idx:" + key)), M15)
+        if m:
+            for k in M15_FIELDS:
+                ih["m_" + k] = m[k]
+            ih["m_setup"] = classify_setup(ih["daily_label"], m, M15)
+            ih["align"] = _arrow(ih["daily_label"]) + _arrow(ih["state"]) + _arrow(m["state"])
+    if got < 0.5 * len(out["stocks"]):
+        raise RuntimeError(f"only {got} of {len(out['stocks'])} stocks had 15-minute data")
+    last = max(d.index[-1] for d in md.values())
+    out["m15"] = {"last_bar": last.strftime("%Y-%m-%d %H:%M"), "params": M15, "stocks": got}
 
 
 SIGNALS = ["BUY", "WATCH", "HOLD", "WAIT", "REDUCE", "AVOID"]
@@ -818,6 +904,24 @@ def build_hourly(uni, universes):
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             out["stocks"].append(hr)
+    out["m15"] = None
+    try:                                                      # optional 15-minute layer; never blocks the build
+        rows = {r["symbol"]: yahoo(r["symbol"]) for r in out["stocks"]}
+        rows.update({"idx:" + k: x["cfg"]["index"] for k, x in uni.items()})
+        add_m15(out, rows)
+        print(f"15-minute: {out['m15']['stocks']} stocks, last completed bar {out['m15']['last_bar']}")
+    except Exception as e:
+        for r in out["stocks"]:
+            for k in list(r):
+                if k.startswith("m_") or k == "align":
+                    del r[k]
+        for ih in out["indices"].values():
+            for k in list(ih):
+                if k.startswith("m_") or k == "align":
+                    del ih[k]
+        out["m15"] = None
+        out["m15_note"] = f"15-minute data unavailable this run ({e}). Hourly and daily data are fine."
+        print("15-minute data problem:", e)
     return out
 
 
@@ -1209,6 +1313,8 @@ def main():
     hourly = None
     try:
         hourly = build_hourly(uni, universes)
+        if hourly.get("m15_note"):
+            warnings.append(hourly["m15_note"])
         print(f"Hourly: {len(hourly['stocks'])} stocks, last completed bar {hourly['last_bar']}; "
               f"no hourly data: {hourly['missing'] or 'none'}")
         total = sum(len(u["stocks"]) for u in universes.values())

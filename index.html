@@ -220,6 +220,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const inr = x => x==null ? '–' : (x>0?'+':'') + Number(x).toLocaleString('en-IN');
   const M = D.market || {};
   const HD = D.hourly && D.hourly.stocks && D.hourly.stocks.length ? D.hourly : null;
+  const HM = HD && HD.m15 ? HD.m15 : null;          // 15-minute layer (optional)
+  const TIMING = HM ? '1H + 15-Min timing' : '1-Hour timing';
   const uniKeys = Object.keys(D.universes);
   const keys = uniKeys.concat(HD ? ['hourly'] : [], ['mine']);
   const hp = location.hash.slice(1).split('/');
@@ -229,7 +231,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
   let sub = subsFor(tab).includes(hp[1]) ? hp[1] : subsFor(tab)[0];
   let filter='All', query='';
-  let hMine=false, hUni='All', hSetup='All', hSig='All', hq='';
+  let hMine=false, hUni='All', hSetup='All', hSig='All', hAlign='All', hq='';
   const SIGNALS = ['BUY','WATCH','HOLD','WAIT','REDUCE','AVOID'];
   const LEGACY = (D.signal_model||'strength')==='legacy';
   const strenCell = s => s.strength==null ? '<span class="none">–</span>' : `<span class="stren ${s.strength>=80?'hi':s.strength<20?'lo':'mid'}" title="Strength 0-100: where this stock ranks on 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA (all 100 stocks)">${s.strength}</span>`;
@@ -370,7 +372,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   ];
 
   function renderTabs(){
-    const label = k => k==='mine' ? '★ My stocks' : k==='hourly' ? '1-Hour timing' : D.universes[k].name;
+    const label = k => k==='mine' ? '★ My stocks' : k==='hourly' ? TIMING : D.universes[k].name;
     const count = k => k==='mine' ? MINE.length : k==='hourly' ? HD.stocks.length : D.universes[k].stocks.length;
     $('#tabs').innerHTML = keys.map(k=>`<button data-k="${k}" class="${k===tab?'on':''}"><span>${label(k)}</span><span class="n">${count(k)}</span></button>`).join('');
     document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
@@ -513,6 +515,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       `<span class="sep"></span><select id="hsig"><option value="All">All signals</option>` + SIGNALS.filter(g=>HD.stocks.some(s=>s.signal===g)).map(s=>`<option>${s}</option>`).join('') +
       `</select><select id="hsetup"><option value="All">All setups</option>` +
       SETUP_ORDER.map(s=>`<option>${s}</option>`).join('') + `</select>` +
+      (HM ? `<select id="halign" title="Daily, 1-hour and 15-minute trends together"><option value="All">All alignments</option><option value="up">▲▲▲ all up</option><option value="dip">Daily + 1H up, 15m down (dip)</option><option value="down">▼▼▼ all down</option></select>` : '') +
       `<input id="hq" placeholder="Search symbol" size="14">`;
     $('#hmine').onclick = e=>{ hMine=!hMine; e.target.classList.toggle('on',hMine); renderHourlyTable(); };
     document.querySelectorAll('#hcontrols button[data-u]').forEach(b=>b.onclick=()=>{
@@ -521,6 +524,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     });
     $('#hsig').onchange = e=>{ hSig=e.target.value; renderHourlyTable(); };
     $('#hsetup').onchange = e=>{ hSetup=e.target.value; renderHourlyTable(); };
+    if(HM) $('#halign').onchange = e=>{ hAlign=e.target.value; renderHourlyTable(); };
     $('#hq').oninput = e=>{ hq=e.target.value.trim().toLowerCase(); renderHourlyTable(); };
     const p = HD.params || {}, dp = D.params || {};
     $('#hlegend').innerHTML = [
@@ -541,12 +545,16 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       `<div><b>1H trend</b>: Up = hourly supertrend up and price above the hourly ${p.ema_slow} EMA; Down = both down; Mixed otherwise.</div>`,
       `<div><b>1H supertrend</b>: direction and number of hourly bars since the last flip. <b>vs EMA %</b>: price distance from the hourly ${p.ema_fast} / ${p.ema_slow} EMA.</div>`,
       `<div><b>RSI, MFI, ADX, ATR %</b> are the same indicators as the daily tabs, on hourly bars.</div>`,
+      ...(HM ? [
+        `<div><b>15-minute columns</b> (15m trend, 15m supertrend, 15m vs 20 EMA %, 15m RSI, 15m setup) use the same rules as the hourly ones, on completed 15-minute bars. "Fresh" means a supertrend flip within the last ${HM.params.fresh} bars (about two hours).</div>`,
+        `<div><b>D·1H·15m</b> shows the daily trend, the 1-hour trend and the 15-minute trend side by side (▲ up, ▼ down, • mixed). All three up is the cleanest agreement; "daily and 1H up, 15m down" is a short dip inside an uptrend. Filter or sort by it.</div>`,
+        `<div><b>Caution:</b> the 15-minute layer is new and unvalidated. Yahoo keeps about 60 days of 15-minute bars, so it cannot be backtested over years the way the daily Strength was, and the hourly layer showed no reliable edge. Use it as a reading aid for timing, not as a signal.</div>`] : []),
     ].join('');
   }
 
   function renderHourlyTop(){
     const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
-    $('#meta').textContent = `1-Hour timing · last completed bar started ${HD.last_bar} IST · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
+    $('#meta').textContent = `${TIMING} · last completed 1H bar started ${HD.last_bar} IST${HM?' · 15-min bar '+HM.last_bar:''} · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
       (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
     let top = changesCard(null) + reliabilityCard();
     Object.keys(HD.indices).forEach(k=>{
@@ -559,6 +567,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div class="row"><span>vs 1H ${HD.params.ema_fast} / ${HD.params.ema_slow} EMA</span><span><span class="${sign(I.dist_ema20)}">${fmt(I.dist_ema20)}%</span> / <span class="${sign(I.dist_ema50)}">${fmt(I.dist_ema50)}%</span></span></div>
         <div class="row"><span>RSI / MFI</span><span>${fmt(I.rsi,1)} / ${fmt(I.mfi,1)}</span></div>
         <div class="row"><span>ADX</span><span>${fmt(I.adx,1)}</span></div>
+        ${I.m_state?`<div class="row"><span>15m trend · supertrend</span><span><span class="badge ${STATE_CLS[I.m_state]}">${I.m_state}</span> <span class="${I.m_st_dir>0?'up':'dn'}">${I.m_st_dir>0?'▲':'▼'} ${I.m_st_bars} bars</span></span></div><div class="row"><span>15m RSI · alignment D·1H·15m</span><span>${fmt(I.m_rsi,1)} · ${alignCell(I)}</span></div>`:''}
         ${spark(I.spark,260,40).replace('class="sp"','class="fl"')}</div>`;
     });
     const where = hUni==='All' ? '' : ' · '+esc(uniName(hUni));
@@ -569,6 +578,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       return `<div class="ev"><span class="t"><span class="sig sig-${g}">${g}</span> <span class="none">${names.length}</span></span><span class="s">${names.length?names.join(', '):'<span class="none">none</span>'}</span></div>`;
     }).join('') + `<div class="ev"><span class="t none">${rest.join(' · ')}</span><span class="s none">${rest.map(g=>rows.filter(s=>s.signal===g).length).join(' · ')} stocks. Use the signal filter below to list them.</span></div>` +
       (LEGACY && rows.some(s=>s.daily_label==='Bearish' && (s.signal==='BUY'||s.signal==='WATCH')) ? `<div class="ev"><span class="t none">↺</span><span class="s none">Counter-trend bottoming setup: the daily trend is still Bearish and the down-move looks exhausted. Higher risk than the others.</span></div>` : '') + `</div>`;
+    if(HM){
+      const lst = f => { const n = rows.filter(f).sort((a,b)=>(b.strength??0)-(a.strength??0)).map(s=>s.symbol); return n.length ? n.join(', ') : '<span class="none">none</span>'; };
+      const cnt = f => rows.filter(f).length;
+      top += `<div class="card wide"><h2>Timeframe alignment: daily · 1H · 15m${where}</h2>
+        <div class="ev"><span class="t"><span class="badge Bullish">▲▲▲ all up</span> <span class="none">${cnt(s=>s.align===3)}</span></span><span class="s">${lst(s=>s.align===3)}</span></div>
+        <div class="ev"><span class="t"><span class="badge Neutral">Dip: D+1H up, 15m down</span> <span class="none">${cnt(s=>s.daily_label==='Bullish'&&s.state==='Up'&&s.m_state==='Down')}</span></span><span class="s">${lst(s=>s.daily_label==='Bullish'&&s.state==='Up'&&s.m_state==='Down')}</span></div>
+        <div class="ev"><span class="t"><span class="badge Bearish">▼▼▼ all down</span> <span class="none">${cnt(s=>s.align===-3)}</span></span><span class="s none">${cnt(s=>s.align===-3)} stocks. Use the alignment filter below to list them.</span></div>
+        <div class="none" style="font-size:12px;margin-top:6px">A reading aid for timing inside a trend. The 15-minute layer has not been backtested: Yahoo keeps only about 60 days of 15-minute bars, and the 1-hour timing layer showed no reliable edge over years of data.</div></div>`;
+    }
     const groups = ['Re-entry trigger','Pullback','Early warning','Extended','Bounce in downtrend'];
     top += `<div class="card wide"><h2>Hourly setups (before the daily exhaustion check)${where}</h2>` + groups.map(g=>{
       const names = rows.filter(s=>s.setup===g).sort((a,b)=>b.daily_score-a.daily_score).map(s=>s.symbol);
@@ -577,11 +595,14 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     $('#top').innerHTML = top;
   }
 
+  const arrowOf = x => (x==='Up'||x==='Bullish') ? '<span class="up">▲</span>' : (x==='Down'||x==='Bearish') ? '<span class="dn">▼</span>' : '<span class="none">•</span>';
+  const alignCell = s => s.align==null ? '<span class="none">–</span>' : `<span title="Daily ${s.daily_label} · 1H ${s.state} · 15m ${s.m_state}" style="letter-spacing:1px">${arrowOf(s.daily_label)}${arrowOf(s.state)}${arrowOf(s.m_state)}</span>`;
   const hcols = [
     ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>${chartLink(s.symbol)}`,'',''],
     ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
     ['strength','Strength',strenCell,'c','Strength 0-100 from the daily slow-momentum rank across all 100 stocks. 80+ = BUY'],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. The hourly setup is shown as a timing note only'],
+    ...(HM ? [['align','D·1H·15m',alignCell,'c','Daily, 1-hour and 15-minute trends in a row: ▲ up, ▼ down, • mixed. Sorts by how many are up minus how many are down (+3 all up, -3 all down)']] : []),
     [null,'Why',s=>esc(s.why||''),'why','Reason for the signal'],
     ['daily_score','Daily',s=>`<span class="badge ${s.daily_label}">${s.daily_label}</span>`,'c','Daily trend label from the Nifty 50 / Next 50 tabs; sorts by daily score'],
     ['setup','Setup',s=>`<span class="badge ${SETUP_CLS[s.setup]||'Neutral'}">${s.setup}</span>`,'c','Daily trend combined with the hourly state; see the legend below'],
@@ -590,6 +611,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['close','1H close',s=>fmt(s.close),'','Last completed hourly close'],
     ['dist_ema20','vs 20 EMA %',s=>`<span class="${sign(s.dist_ema20)}">${fmt(s.dist_ema20)}</span>`,'','Price distance from the hourly 20 EMA'],
     ['dist_ema50','vs 50 EMA %',s=>`<span class="${sign(s.dist_ema50)}">${fmt(s.dist_ema50)}</span>`,'','Price distance from the hourly 50 EMA'],
+    ...(HM ? [
+      ['m_state','15m trend',s=>s.m_state?`<span class="badge ${STATE_CLS[s.m_state]}">${s.m_state}</span>`:'<span class="none">–</span>','c','Up = 15-minute supertrend up and price above the 15m 50 EMA'],
+      ['m_st_bars','15m supertrend',s=>s.m_st_dir==null?'–':`<span class="${s.m_st_dir>0?'up':'dn'}">${s.m_st_dir>0?'▲':'▼'} ${s.m_st_bars} bars</span>`,'','Direction and 15-minute bars since the last flip (8 bars is about two hours)'],
+      ['m_dist_ema20','15m vs 20 EMA %',s=>s.m_dist_ema20==null?'–':`<span class="${sign(s.m_dist_ema20)}">${fmt(s.m_dist_ema20)}</span>`,'','Price distance from the 15-minute 20 EMA'],
+      ['m_rsi','15m RSI',s=>fmt(s.m_rsi,1),'','15-minute RSI'],
+      ['m_setup','15m setup',s=>s.m_setup?`<span class="badge ${SETUP_CLS[s.m_setup]||'Neutral'}">${s.m_setup}</span>`:'<span class="none">–</span>','c','The same setup rules as the hourly Setup, applied to 15-minute bars'],
+    ] : []),
     ['rsi','RSI',s=>fmt(s.rsi,1),'','Hourly RSI'],
     ['mfi','MFI',s=>fmt(s.mfi,1),'','Hourly MFI'],
     ['adx','ADX',s=>fmt(s.adx,1),'','Hourly ADX'],
@@ -603,7 +631,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   ];
   function renderHourlyTable(){
     let rows = HD.stocks.filter(s =>
-      (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) && (!hMine || MSET.has(s.symbol)) &&
+      (hUni==='All' || s.universe===hUni) && (hSetup==='All' || s.setup===hSetup) && (hSig==='All' || s.signal===hSig) && (hAlign==='All' || (hAlign==='up'&&s.align===3) || (hAlign==='down'&&s.align===-3) || (hAlign==='dip'&&s.daily_label==='Bullish'&&s.state==='Up'&&s.m_state==='Down')) && (!hMine || MSET.has(s.symbol)) &&
       s.symbol.toLowerCase().includes(hq));
     sortRows(rows, SORTS.h.lv);
     $('#htbl').innerHTML = '<thead><tr>'+hcols.map(c=>sortHead(SORTS.h,c)).join('')+'</tr></thead><tbody>'+

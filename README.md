@@ -264,6 +264,20 @@ The builder remembers the signal of every stock in `signals.json`. Each run it c
 - **Age badge.** Under the title the page shows how long ago the data was generated (in IST), and turns red when it looks stale (over 26 hours on Tuesday to Friday, or over 70 hours).
 - **Dependencies.** `requirements.txt` holds version ranges. Not exact pins, because I could not test every version; pin them after a good run.
 
+## 15-minute layer (inside the 1-Hour tab)
+
+When 15-minute data is available the tab is called **1H + 15-Min timing** and gains:
+
+- **D·1H·15m** column: the daily trend, the 1-hour trend and the 15-minute trend side by side (▲ up, ▼ down, • mixed). Sorting by it ranks +3 (all up) to -3 (all down).
+- **15m trend, 15m supertrend, 15m vs 20 EMA %, 15m RSI, 15m setup**: the same rules as the hourly columns, on completed 15-minute bars. A supertrend flip within 8 bars (about two hours) counts as fresh.
+- An **alignment filter** (all up, "daily and 1H up with 15m down" = a short dip, all down) and a **Timeframe alignment** card on the Summary sub-tab.
+
+Facts and limits:
+
+- Yahoo keeps only about 60 days of 15-minute bars (the builder fetches 30 days). That is enough to calculate the indicators but not to backtest them, and the hourly layer showed no reliable edge in the backtest. Treat the 15-minute layer as a reading aid, not a signal. It never changes BUY/HOLD/WAIT/AVOID.
+- A 15-minute fetch that fails or returns too few stocks never blocks the build. The columns simply disappear for that run and a data note says why.
+- Runs: a 15-minute bar is complete once its 15 minutes have ended (the last one ends at 15:30). Allow a few minutes for Yahoo to publish it. A refresh at :20 after the hour is a good default for the hourly bar too.
+
 ## 1-Hour timing tab
 
 The daily tabs say whether a stock is in an uptrend or downtrend. This tab looks for a better entry or exit time inside that trend. The Signal and setup rules are in "Signal reference" above.
