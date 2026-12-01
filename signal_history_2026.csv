@@ -46,3 +46,5 @@ t,symbol,universe,from,to,label,px,why
 2026-12-01 10:15,M&M,nifty50,HOLD,WAIT,Bullish,3493.4,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
 2026-12-01 10:15,LT,nifty50,HOLD,WAIT,Bullish,4180.1,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Re-entry trigger."
 2026-12-01 10:15,JSWSTEEL,nifty50,HOLD,WAIT,Bullish,1348.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Re-entry trigger."
+2026-12-01 14:20,HCLTECH,nifty50,BUY,HOLD,Bullish,1434.1,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-01 14:20,GRASIM,nifty50,WAIT,HOLD,Bullish,3156.8,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
