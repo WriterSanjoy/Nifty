@@ -698,8 +698,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const GIFT_URL = 'https://zerodha.com/market/giftnifty';      // live GIFT Nifty page; change to any page you prefer
   function renderStrip(){
     const el = $('#strip'); const S = D.strip || [];
-    el.innerHTML = S.map(i=>{ const inv = i.name==='India VIX', cls = inv ? (i.chg>0?'dn':i.chg<0?'up':'') : sign(i.chg);
-      return `<span class="i" title="${i.live?'Latest completed hourly bar, '+esc(i.t)+' IST, versus the last daily close':'Daily close of '+esc(i.t)}"><b>${esc(i.name)}</b>${Number(i.close).toLocaleString('en-IN',{maximumFractionDigits:2})} <span class="${cls}">${i.chg>0?'+':''}${i.chg.toFixed(2)}%</span>${i.live?' <span class="live">●</span>':''}</span>`; }).join('') + `<span class="i"><a class="ext" style="margin-left:0" href="${GIFT_URL}" target="_blank" rel="noopener" title="GIFT Nifty trades almost round the clock but has no free data feed this dashboard can read, so this opens a live page"><b style="color:var(--ink)">Gift Nifty</b> ↗</a></span>`;
+    const giftLink = (txt)=>`<a class="ext" style="margin-left:4px" href="${GIFT_URL}" target="_blank" rel="noopener" title="Open a live GIFT Nifty page">${txt}</a>`;
+    let hasGift = false;
+    let html = S.map(i=>{ const inv = i.name==='India VIX', cls = inv ? (i.chg>0?'dn':i.chg<0?'up':'') : sign(i.chg);
+      if(i.gift) hasGift = true;
+      const tip = i.gift ? 'GIFT Nifty, unofficial feed (Zerodha page data), as of '+esc(i.t)+'. Refreshes with the dashboard, so it can be a bit behind the live page; use the arrow for the live quote.'
+                : i.live ? 'Latest completed hourly bar, '+esc(i.t)+' IST, versus the last daily close' : 'Daily close of '+esc(i.t);
+      return `<span class="i" title="${tip}"><b>${esc(i.name)}</b>${Number(i.close).toLocaleString('en-IN',{maximumFractionDigits:2})} <span class="${cls}">${i.chg>0?'+':''}${i.chg.toFixed(2)}%</span>${i.live?' <span class="live">●</span>':''}${i.gift?' '+giftLink('↗'):''}</span>`; }).join('');
+    if(!hasGift) html += `<span class="i">${giftLink('<b style="color:var(--ink)">Gift Nifty</b> ↗')}</span>`;
+    el.innerHTML = html;
   }
   function ageBadge(){
     const el = $('#age'); if(!D.generated_utc){ el.textContent=''; return; }

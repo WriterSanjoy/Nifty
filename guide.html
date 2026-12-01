@@ -876,7 +876,7 @@ python build_data.py
 </tr>
 <tr>
 <td>Index strip at the top</td>
-<td>Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session. A Gift Nifty link opens a live page (no free data feed that the builder can read)</td>
+<td>Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session. Gift Nifty shows the last level and % change, read from Zerodha's public page feed (<code>GIFT_API</code> in build_data.py; unofficial, so if it fails only the link shows). The ↗ opens a live page (<code>GIFT_URL</code> in index.html)</td>
 </tr>
 </tbody>
 </table>
@@ -919,7 +919,7 @@ python build_data.py
 </tr>
 </tbody>
 </table>
-<p>| Gift Nifty value in the strip | Yahoo has no reliable ticker for it. If you find a free data page or feed you trust, tell me and I will read it; until then it is a link |</p>
+<p>| Gift Nifty value in the strip | Done, via Zerodha's public page feed. It updates with each refresh, so it can lag the live page; the ↗ opens the live quote. Unofficial feed: if Zerodha changes it, the strip falls back to the link |</p>
 <p><strong>Decided against</strong></p>
 <table>
 <thead>

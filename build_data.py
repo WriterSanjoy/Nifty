@@ -1151,6 +1151,30 @@ def build_scorecard(data, folder=".", yahoo_fn=None):
 
 
 # ------------------------------------------------ top strip: Nifty 50, Next 50, Bank Nifty, India VIX
+GIFT_API = "https://zerodha.com/api/market?symbol=GIFTNIFTY"     # public JSON of daily candles, found via the browser Network tab
+
+
+def fetch_gift():
+    """Latest GIFT Nifty level and change versus the previous close, from Zerodha's public market page feed.
+    Unofficial, so it is wrapped to never break the build: any problem returns None and the strip shows only the link."""
+    try:
+        import requests
+        r = requests.get(GIFT_API, headers={"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "application/json"}, timeout=15)
+        r.raise_for_status()
+        c = r.json()["GIFTNIFTY"]["data"]["candles"]
+        if len(c) < 2:
+            return None
+        last, prev = c[-1], c[-2]
+        px, pc = float(last[4]), float(prev[4])
+        if not (px > 1000 and pc > 1000) or abs(px / pc - 1) > 0.12:      # sanity: reject junk values
+            return None
+        return {"name": "Gift Nifty", "close": round(px, 2), "chg": round((px / pc - 1) * 100, 2), "live": False,
+                "t": str(last[0])[:10], "gift": True}
+    except Exception as e:
+        print("  Gift Nifty not read:", e)
+        return None
+
+
 def build_strip(data, asof):
     """Last level and change for the four headline instruments. During the session the latest completed hourly bar is
     used (change versus the last daily close); after the close the daily close is used. Never raises."""
@@ -1171,6 +1195,9 @@ def build_strip(data, asof):
         if h is not None and len(h) and asof and h.index[-1].strftime("%Y-%m-%d") > asof:
             px, chg, live, when = float(h["Close"].iloc[-1]), (float(h["Close"].iloc[-1]) / close - 1) * 100, True, h.index[-1].strftime("%Y-%m-%d %H:%M")
         out.append({"name": name, "close": round(px, 2), "chg": round(chg, 2), "live": live, "t": when})
+    g = fetch_gift()
+    if g:
+        out.append(g)
     return out
 
 

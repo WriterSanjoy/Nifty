@@ -482,7 +482,7 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 | Live scorecard, sector tags and concentration, event dates, position size from a stop | Scorecard fills in over months |
 | Daily fundamentals history | `fundamentals_history.csv`, for a later valuation test |
 | Index list change notes | Who joined or left Nifty 50 / Next 50, kept for 14 days |
-| Index strip at the top | Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session. A Gift Nifty link opens a live page (no free data feed that the builder can read) |
+| Index strip at the top | Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session. Gift Nifty shows the last level and % change, read from Zerodha's public page feed (`GIFT_API` in build_data.py; unofficial, so if it fails only the link shows). The ↗ opens a live page (`GIFT_URL` in index.html) |
 
 **Offered but not done (say the word)**
 
@@ -496,7 +496,7 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 | Value ideas test (cheap + strong) | Needs a year or so of `fundamentals_history.csv` first |
 | Shrinking repo history | Every refresh is a commit; if the repo gets big, move the data files to a separate branch or squash old history |
 
-| Gift Nifty value in the strip | Yahoo has no reliable ticker for it. If you find a free data page or feed you trust, tell me and I will read it; until then it is a link |
+| Gift Nifty value in the strip | Done, via Zerodha's public page feed. It updates with each refresh, so it can lag the live page; the ↗ opens the live quote. Unofficial feed: if Zerodha changes it, the strip falls back to the link |
 
 **Decided against**
 
