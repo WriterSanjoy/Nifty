@@ -623,9 +623,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     return memStore || [];
   }
   let MINE = loadMine(), MSET = new Set(MINE.map(x=>x.sym));
-  // Chart link next to each symbol. To use another chart site, change CHART_URL only ({S} = NSE symbol, {T} = TradingView-style symbol).
-  const CHART_URL = 'https://www.tradingview.com/chart/?symbol=NSE:{T}';
-  const chartLink = sym => `<a class="ext" href="${CHART_URL.replace('{S}',encodeURIComponent(sym)).replace('{T}',String(sym).replace(/[^A-Za-z0-9]/g,'_'))}" target="_blank" rel="noopener" title="Open ${esc(sym)} chart in a new tab" onclick="event.stopPropagation()">↗</a>`;
+  // Chart link next to each symbol (opens in a new tab).
+  // CHART_URL: {S} = NSE symbol, {T} = TradingView-style symbol (M&M -> M_M). Other site examples:
+  //   TradingView: https://www.tradingview.com/chart/?symbol=NSE:{T}      Screener: https://www.screener.in/company/{S}/
+  // CHART_ID: if Moneycontrol does not open the right stock for some symbol, add its own code here, e.g. {'HDFCBANK':'HDF01'}.
+  const CHART_URL = 'https://www.moneycontrol.com/mc/stock/chart?scId={S}&ex=NSE';
+  const CHART_ID = {};
+  const chartLink = sym => `<a class="ext" href="${CHART_URL.replace('{S}',encodeURIComponent(CHART_ID[sym]||sym)).replace('{T}',String(sym).replace(/[^A-Za-z0-9]/g,'_'))}" target="_blank" rel="noopener" title="Open ${esc(sym)} chart in a new tab" onclick="event.stopPropagation()">↗</a>`;
   const starOf = sym => MSET.has(sym) ? '<span class="star" title="In My stocks">★</span> ' : '';
   function saveMine(){
     memStore = MINE; MSET = new Set(MINE.map(x=>x.sym));
