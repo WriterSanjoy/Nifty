@@ -739,9 +739,12 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const b = e.target.closest && e.target.closest('button.csv'); if(!b) return;
     const t = document.getElementById(b.dataset.t); if(!t) return;
     const q = v => '"' + String(v).replace(/\s+/g,' ').trim().replace(/"/g,'""') + '"';
-    const lines = [...t.querySelectorAll('tr')].map(tr=>[...tr.children].map(c=>q(c.textContent)).join(','));
+    const txt = c => { let x = c.textContent.replace(/\s*↗/g,'');                       // drop the chart-link arrow from symbols
+      if(c.tagName==='TH') x = x.replace(/\s*[↑↓]\s*\d*\s*$/,'');                        // and the sort arrow from headers
+      return x; };
+    const lines = [...t.querySelectorAll('tr')].map(tr=>[...tr.children].map(c=>q(txt(c))).join(','));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));   // BOM so Excel reads ▲ ₹ × correctly
     a.download = `${b.dataset.t==='htbl'?'hourly':tab}-${D.asof}.csv`; a.click();
   });
 
