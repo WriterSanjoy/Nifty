@@ -790,6 +790,175 @@ python build_data.py
 <li><strong>Position size</strong> (My stocks tab): enter the most you accept losing on a trade; it uses the daily supertrend line, 2 x daily ATR below the entry, or your own price as the stop, and returns the quantity. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.</li>
 <li><strong>Index list changes.</strong> When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.</li>
 <li><strong>fundamentals_history.csv</strong> grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.</li>
+</ul>
+<h2 id="ideas-list-and-status-to-remind-me-later">Ideas list and status (to remind me later)</h2>
+<p>Rebuilt from our conversation, so it may miss something: tell me if an idea you remember is not here.</p>
+<p><strong>Done</strong></p>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Website with left menu and top sub-tabs, hourly auto-refresh in market hours</td>
+<td>GitHub Action plus Vercel; Windows Task Scheduler is your main trigger</td>
+</tr>
+<tr>
+<td>"What changed since last run" signal log</td>
+<td>14-day log in <code>signals.json</code>, permanent yearly CSV <code>signal_history_&lt;year&gt;.csv</code> with optional pruning</td>
+</tr>
+<tr>
+<td>Safe publish</td>
+<td>A bad build never overwrites good data; hourly and 15-minute failures fall back or drop quietly</td>
+</tr>
+<tr>
+<td>Watchlist and holdings highlight (your priority)</td>
+<td>My stocks tab, stored only in your browser</td>
+</tr>
+<tr>
+<td>From 52W low, PE, forward PE, PB, Graham value and gap</td>
+<td>Graham = sqrt(22.5 x EPS x book value per share)</td>
+</tr>
+<tr>
+<td>Frozen header and first column, wider view, hide-menu button</td>
+<td></td>
+</tr>
+<tr>
+<td>Data-age badge, auto-reload every 30 minutes, data notes</td>
+<td></td>
+</tr>
+<tr>
+<td>Optional Telegram alerts</td>
+<td>Off until you add the secrets (see above)</td>
+</tr>
+<tr>
+<td>Split/bonus jump flag</td>
+<td>A 20% one-day move is flagged</td>
+</tr>
+<tr>
+<td>fetch_history.py and backtest.py</td>
+<td>Run on your PC; self-test against the dashboard code</td>
+</tr>
+<tr>
+<td>Strength Signal (BUY / HOLD / WAIT / AVOID)</td>
+<td>Built from what the backtest supported; the old exhaustion Signal is kept as <code>SIGNAL_MODEL = "legacy"</code></td>
+</tr>
+<tr>
+<td>Excel-style multi-column sort</td>
+<td>Shift+click, numbered badges</td>
+</tr>
+<tr>
+<td>Notes page saving to <code>notes.md</code></td>
+<td>Needs your GitHub token once in the browser</td>
+</tr>
+<tr>
+<td>Moneycontrol chart links, favicon</td>
+<td></td>
+</tr>
+<tr>
+<td>15-minute layer and D·1H·15m alignment</td>
+<td>Reading aid only</td>
+</tr>
+<tr>
+<td>Live scorecard, sector tags and concentration, event dates, position size from a stop</td>
+<td>Scorecard fills in over months</td>
+</tr>
+<tr>
+<td>Daily fundamentals history</td>
+<td><code>fundamentals_history.csv</code>, for a later valuation test</td>
+</tr>
+<tr>
+<td>Index list change notes</td>
+<td>Who joined or left Nifty 50 / Next 50, kept for 14 days</td>
+</tr>
+<tr>
+<td>Index strip at the top</td>
+<td>Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Offered but not done (say the word)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Push retry in <code>refresh.yml</code></td>
+<td>Retry the git push up to 3 times. Wait for a second failure first</td>
+</tr>
+<tr>
+<td>MFI that ignores Yahoo's zero-volume 9:15 bars</td>
+<td>Hourly MFI is a little less reliable than the price-based columns</td>
+</tr>
+<tr>
+<td>Quieter one-line note when NSE blocks options / FII-DII</td>
+<td>Not needed while they load</td>
+</tr>
+<tr>
+<td>Tighter token for Task Scheduler</td>
+<td>Replace the classic token with a fine-grained one limited to this repo (Actions: read and write)</td>
+</tr>
+<tr>
+<td>Scorecard split by market regime</td>
+<td>The regime (Nifty above or below its 200 DMA) is already saved in <code>signal_snapshots.csv</code>; needs months of data</td>
+</tr>
+<tr>
+<td>Value ideas test (cheap + strong)</td>
+<td>Needs a year or so of <code>fundamentals_history.csv</code> first</td>
+</tr>
+<tr>
+<td>Shrinking repo history</td>
+<td>Every refresh is a commit; if the repo gets big, move the data files to a separate branch or squash old history</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decided against</strong></p>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dhan's paid data API</td>
+<td>You don't need faster timeframes</td>
+</tr>
+<tr>
+<td>More short-term indicators, more backtests</td>
+<td>The backtest found no value in short-term indicators</td>
+</tr>
+<tr>
+<td>Regime backtest</td>
+<td>You asked for no more backtests</td>
+</tr>
+<tr>
+<td>Past index membership (point-in-time lists)</td>
+<td>Changes about once a year; not worth the effort</td>
+</tr>
+<tr>
+<td>An automatic sell / exit signal</td>
+<td>The data did not support one: AVOID means weak, not "sell"</td>
+</tr>
+<tr>
+<td>15-minute backtest</td>
+<td>Yahoo keeps only about 60 days of 15-minute bars</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Known small differences</strong></p>
+<ul>
+<li>Moving averages can read about 0.3% to 0.5% lower than your TradingView chart, because Yahoo's history is adjusted for dividends and TradingView's default is not.</li>
+<li>Yahoo's hourly volume for the first bar of the day is often zero.</li>
+<li>Yahoo's 15-minute and hourly bars can be published a few minutes late: refresh at :20, not on the hour.</li>
 </ul></article></div>
 <script>
 (function(){

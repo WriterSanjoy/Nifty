@@ -41,6 +41,7 @@ BULL_AT, BEAR_AT = 0.35, -0.35             # label thresholds
 INDEX_TICKER = "^NSEI"
 INDEX_VOLUME_PROXY = "NIFTYBEES.NS"        # index volume on Yahoo is unreliable
 VIX_TICKER = "^INDIAVIX"
+BANK_TICKER = "^NSEBANK"
 
 # Verify against NSE's current constituents before relying on this list;
 # the index is reconstituted twice a year.
@@ -1148,6 +1149,30 @@ def build_scorecard(data, folder=".", yahoo_fn=None):
     return out
 
 
+# ------------------------------------------------ top strip: Nifty 50, Next 50, Bank Nifty, India VIX
+def build_strip(data, asof):
+    """Last level and change for the four headline instruments. During the session the latest completed hourly bar is
+    used (change versus the last daily close); after the close the daily close is used. Never raises."""
+    items = [("Nifty 50", INDEX_TICKER), ("Next 50", UNIVERSES["next50"]["index"]),
+             ("Bank Nifty", BANK_TICKER), ("India VIX", VIX_TICKER)]
+    try:
+        hr = fetch_hourly([t for _, t in items])
+    except Exception:
+        hr = {}
+    out = []
+    for name, t in items:
+        d = data.get(t)
+        if d is None or len(d) < 2:
+            continue
+        close, prev = float(d["Close"].iloc[-1]), float(d["Close"].iloc[-2])
+        px, chg, live, when = close, (close / prev - 1) * 100, False, asof
+        h = hr.get(t)
+        if h is not None and len(h) and asof and h.index[-1].strftime("%Y-%m-%d") > asof:
+            px, chg, live, when = float(h["Close"].iloc[-1]), (float(h["Close"].iloc[-1]) / close - 1) * 100, True, h.index[-1].strftime("%Y-%m-%d %H:%M")
+        out.append({"name": name, "close": round(px, 2), "chg": round(chg, 2), "live": live, "t": when})
+    return out
+
+
 # --------------------------------------------- permanent signal history (one small CSV per year)
 HISTORY_KEEP_YEARS = None        # None = keep everything. Set e.g. 5 to delete yearly files older than 5 years.
 HISTORY_WARN_MB = 20             # print a warning when all signal_history_*.csv files together exceed this
@@ -1374,7 +1399,7 @@ def main():
         uni[key] = {"cfg": u, "symbols": syms, "source": src}
         print(f"{u['name']}: {len(syms)} symbols from {src}")
 
-    tickers = {INDEX_TICKER, INDEX_VOLUME_PROXY, VIX_TICKER}
+    tickers = {INDEX_TICKER, INDEX_VOLUME_PROXY, VIX_TICKER, BANK_TICKER}
     for x in uni.values():
         tickers |= {yahoo(s) for s in x["symbols"]} | {x["cfg"]["index"], x["cfg"]["etf"]}
     data = fetch_prices(sorted(tickers))
@@ -1500,6 +1525,11 @@ def main():
     elif prev:
         changes = prev.get("changes")                  # hourly not refreshed: keep the last log as it was
 
+    try:
+        strip = build_strip(data, asof)
+    except Exception as e:
+        strip = (prev or {}).get("strip") or []
+        warnings.append(f"Index strip not updated: {e}")
     scorecard = None
     try:
         if asof:
@@ -1520,6 +1550,7 @@ def main():
         "constituents": {k: x["symbols"] for k, x in uni.items()},
         "list_changes": list_changes,
         "scorecard": scorecard,
+        "strip": strip,
         "market": build_market(data, asof),
     }
     with open("data.json", "w") as f:

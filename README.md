@@ -455,3 +455,60 @@ First time: click ⚙ and paste a **fine-grained GitHub token** limited to this 
 - **Position size** (My stocks tab): enter the most you accept losing on a trade; it uses the daily supertrend line, 2 x daily ATR below the entry, or your own price as the stop, and returns the quantity. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
 - **Index list changes.** When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
 - **fundamentals_history.csv** grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.
+
+## Ideas list and status (to remind me later)
+
+Rebuilt from our conversation, so it may miss something: tell me if an idea you remember is not here.
+
+**Done**
+
+| Idea | Notes |
+|---|---|
+| Website with left menu and top sub-tabs, hourly auto-refresh in market hours | GitHub Action plus Vercel; Windows Task Scheduler is your main trigger |
+| "What changed since last run" signal log | 14-day log in `signals.json`, permanent yearly CSV `signal_history_<year>.csv` with optional pruning |
+| Safe publish | A bad build never overwrites good data; hourly and 15-minute failures fall back or drop quietly |
+| Watchlist and holdings highlight (your priority) | My stocks tab, stored only in your browser |
+| From 52W low, PE, forward PE, PB, Graham value and gap | Graham = sqrt(22.5 x EPS x book value per share) |
+| Frozen header and first column, wider view, hide-menu button | |
+| Data-age badge, auto-reload every 30 minutes, data notes | |
+| Optional Telegram alerts | Off until you add the secrets (see above) |
+| Split/bonus jump flag | A 20% one-day move is flagged |
+| fetch_history.py and backtest.py | Run on your PC; self-test against the dashboard code |
+| Strength Signal (BUY / HOLD / WAIT / AVOID) | Built from what the backtest supported; the old exhaustion Signal is kept as `SIGNAL_MODEL = "legacy"` |
+| Excel-style multi-column sort | Shift+click, numbered badges |
+| Notes page saving to `notes.md` | Needs your GitHub token once in the browser |
+| Moneycontrol chart links, favicon | |
+| 15-minute layer and D·1H·15m alignment | Reading aid only |
+| Live scorecard, sector tags and concentration, event dates, position size from a stop | Scorecard fills in over months |
+| Daily fundamentals history | `fundamentals_history.csv`, for a later valuation test |
+| Index list change notes | Who joined or left Nifty 50 / Next 50, kept for 14 days |
+| Index strip at the top | Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session |
+
+**Offered but not done (say the word)**
+
+| Idea | Notes |
+|---|---|
+| Push retry in `refresh.yml` | Retry the git push up to 3 times. Wait for a second failure first |
+| MFI that ignores Yahoo's zero-volume 9:15 bars | Hourly MFI is a little less reliable than the price-based columns |
+| Quieter one-line note when NSE blocks options / FII-DII | Not needed while they load |
+| Tighter token for Task Scheduler | Replace the classic token with a fine-grained one limited to this repo (Actions: read and write) |
+| Scorecard split by market regime | The regime (Nifty above or below its 200 DMA) is already saved in `signal_snapshots.csv`; needs months of data |
+| Value ideas test (cheap + strong) | Needs a year or so of `fundamentals_history.csv` first |
+| Shrinking repo history | Every refresh is a commit; if the repo gets big, move the data files to a separate branch or squash old history |
+
+**Decided against**
+
+| Idea | Why |
+|---|---|
+| Dhan's paid data API | You don't need faster timeframes |
+| More short-term indicators, more backtests | The backtest found no value in short-term indicators |
+| Regime backtest | You asked for no more backtests |
+| Past index membership (point-in-time lists) | Changes about once a year; not worth the effort |
+| An automatic sell / exit signal | The data did not support one: AVOID means weak, not "sell" |
+| 15-minute backtest | Yahoo keeps only about 60 days of 15-minute bars |
+
+**Known small differences**
+
+- Moving averages can read about 0.3% to 0.5% lower than your TradingView chart, because Yahoo's history is adjusted for dividends and TradingView's default is not.
+- Yahoo's hourly volume for the first bar of the day is often zero.
+- Yahoo's 15-minute and hourly bars can be published a few minutes late: refresh at :20, not on the hour.

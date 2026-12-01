@@ -24,6 +24,8 @@ h1{font-size:20px;margin:0}
 .guide{font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--line);background:var(--card);padding:5px 12px;border-radius:7px;white-space:nowrap}
 .guide:hover{border-color:var(--accent)}
 .sub{color:var(--muted);font-size:12px;margin-top:2px}
+.strip{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:13px;margin:0 auto 0 16px}
+.strip span.i b{margin-right:4px}.strip .live{font-size:10px;color:var(--muted)}
 .warn{color:var(--neu);font-size:12px;margin-top:4px}
 .layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;margin-top:14px;align-items:start}
 .side{display:flex;flex-direction:column;gap:6px;position:sticky;top:12px}
@@ -127,6 +129,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
 <div class="wrap">
   <div class="head">
     <h1>Nifty Trend Dashboard</h1>
+    <div class="strip" id="strip"></div>
     <span style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="guide" href="notes.html" target="_blank" rel="noopener" title="Your notes: type here, it saves to notes.md in the repo">📝 My notes ↗</a>
     <a class="guide" href="guide.html" target="_blank" rel="noopener" title="Opens the README (all indicator and signal definitions) in a new tab">Guide &amp; signal logic ↗</a>
@@ -692,6 +695,11 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     try{ localStorage.setItem(KEY, JSON.stringify({v:1, items:MINE})); storeOk = true; }catch(e){ storeOk = false; }
   }
 
+  function renderStrip(){
+    const el = $('#strip'); const S = D.strip || [];
+    el.innerHTML = S.map(i=>{ const inv = i.name==='India VIX', cls = inv ? (i.chg>0?'dn':i.chg<0?'up':'') : sign(i.chg);
+      return `<span class="i" title="${i.live?'Latest completed hourly bar, '+esc(i.t)+' IST, versus the last daily close':'Daily close of '+esc(i.t)}"><b>${esc(i.name)}</b>${Number(i.close).toLocaleString('en-IN',{maximumFractionDigits:2})} <span class="${cls}">${i.chg>0?'+':''}${i.chg.toFixed(2)}%</span>${i.live?' <span class="live">●</span>':''}</span>`; }).join('');
+  }
   function ageBadge(){
     const el = $('#age'); if(!D.generated_utc){ el.textContent=''; return; }
     const hrs = (Date.now() - Date.parse(D.generated_utc)) / 36e5;
@@ -936,7 +944,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     $('#daily-legend').hidden = h; $('#hourly-legend').hidden = !h;
     ['summary','events','stocks','legend'].forEach(k=>{ $('#pane-'+k).hidden = m || k!==sub; });
     $('#pane-mine').hidden = !m;
-    renderTabs(); renderSubtabs(); ageBadge();
+    renderTabs(); renderSubtabs(); ageBadge(); renderStrip();
     if(m){ renderMine(); }
     else if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); }
   }
