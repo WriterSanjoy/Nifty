@@ -106,6 +106,8 @@ svg.fl{width:100%;height:46px;display:block;margin-top:6px}
 .sig-AVOID{background:var(--bear);color:var(--bg)}
 td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:var(--muted);font-size:12px}
 .star{color:#d89a00}
+a.ext{margin-left:4px;font-size:11px;text-decoration:none;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+a.ext:hover{color:var(--accent);border-color:var(--accent)}
 .mini{font:inherit;font-size:12px;padding:2px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
 .mini:hover{border-color:var(--accent)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
@@ -449,7 +451,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   const cols = [
-    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
+    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>${chartLink(s.symbol)}`,'',''],
     ['close','Close',s=>fmt(s.close),'',''],
     ['chg1d','1d %',s=>`<span class="${sign(s.chg1d)}">${s.chg1d>0?'+':''}${fmt(s.chg1d)}</span>`,'',''],
     ['label','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
@@ -576,7 +578,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   const hcols = [
-    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>`,'',''],
+    ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>${chartLink(s.symbol)}`,'',''],
     ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
     ['strength','Strength',strenCell,'c','Strength 0-100 from the daily slow-momentum rank across all 100 stocks. 80+ = BUY'],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. The hourly setup is shown as a timing note only'],
@@ -621,6 +623,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     return memStore || [];
   }
   let MINE = loadMine(), MSET = new Set(MINE.map(x=>x.sym));
+  // Chart link next to each symbol. To use another chart site, change CHART_URL only ({S} = NSE symbol, {T} = TradingView-style symbol).
+  const CHART_URL = 'https://www.tradingview.com/chart/?symbol=NSE:{T}';
+  const chartLink = sym => `<a class="ext" href="${CHART_URL.replace('{S}',encodeURIComponent(sym)).replace('{T}',String(sym).replace(/[^A-Za-z0-9]/g,'_'))}" target="_blank" rel="noopener" title="Open ${esc(sym)} chart in a new tab" onclick="event.stopPropagation()">↗</a>`;
   const starOf = sym => MSET.has(sym) ? '<span class="star" title="In My stocks">★</span> ' : '';
   function saveMine(){
     memStore = MINE; MSET = new Set(MINE.map(x=>x.sym));
@@ -711,7 +716,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     if(!rows.length) return `<div class="card wide"><span class="none">No holdings yet. Add a stock with a quantity under "Add / backup".</span></div>`;
     const T = rows.reduce((t,o)=>o.q&&o.it.avg ? {inv:t.inv+o.invested, val:t.val+o.value, day:t.day+(o.dayRs||0)} : t,{inv:0,val:0,day:0});
     const head = ['Symbol','Qty','Avg ₹','LTP ₹','Invested','Value','P&L','P&L %','Today %','Signal','Trend','Exh','1H setup','Why','Supertrend stop','To stop %','PE','PB','Graham ₹','Graham gap %',''];
-    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b>${o.it.note?`<div class="none" style="font-size:11px">${esc(o.it.note)}</div>`:''}</td><td>${o.qty}</td><td>${o.it.avg?fmt(o.it.avg):'–'}</td>` +
+    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b>${chartLink(o.it.sym)}${o.it.note?`<div class="none" style="font-size:11px">${esc(o.it.note)}</div>`:''}</td><td>${o.qty}</td><td>${o.it.avg?fmt(o.it.avg):'–'}</td>` +
       (o.q ? `<td>${fmt(o.px)}</td><td>${o.it.avg?rupee(o.invested):'–'}</td><td>${rupee(o.value)}</td><td>${money(o.pl)}</td><td>${pct(o.plPct)}</td><td>${pct(o.today)}</td>` : `<td colspan="6" class="c">${noData}</td>`) +
       (o.q ? common(o) : '<td colspan="5"></td>') +
       `<td>${o.stop?fmt(o.stop):'–'}</td><td>${o.toStop==null?'–':pct(o.toStop)}</td>${fundCells(o)}<td>${actions(o.it.sym)}</td></tr>`;
@@ -724,7 +729,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const rows = MINE.filter(x=>!(x.qty>0)).sort((a,b)=>a.sym.localeCompare(b.sym)).map(enrich);
     if(!rows.length) return `<div class="card wide"><span class="none">Watchlist is empty. Add a stock without a quantity under "Add / backup".</span></div>`;
     const head = ['Symbol','Added','Price when added','LTP ₹','Since added %','Today %','Signal','Trend','Exh','1H setup','Why','From 52w high','From 52w low','PE','PB','Graham ₹','Graham gap %','Note',''];
-    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b></td><td>${esc(o.it.added||'–')}</td><td>${o.it.added_px?fmt(o.it.added_px):'–'}</td>` +
+    const tr = o => `<tr><td><b>${esc(o.it.sym)}</b>${chartLink(o.it.sym)}</td><td>${esc(o.it.added||'–')}</td><td>${o.it.added_px?fmt(o.it.added_px):'–'}</td>` +
       (o.q ? `<td>${fmt(o.px)}</td><td>${o.since==null?'–':pct(o.since)}</td><td>${pct(o.today)}</td>` + common(o) + `<td>${fmt(o.q.d.from_hi52,1)}%</td><td>${fmt(o.q.d.from_lo52,1)}%</td>` + fundCells(o, true) : `<td colspan="14" class="c">${noData}</td>`) +
       `<td style="text-align:left;white-space:normal">${esc(o.it.note||'')}</td><td>${actions(o.it.sym)}</td></tr>`;
     return `<div class="tablewrap"><table style="min-width:1700px"><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
