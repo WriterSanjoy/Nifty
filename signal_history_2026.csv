@@ -29,3 +29,14 @@ t,symbol,universe,from,to,label,px,why
 2026-12-01 04:44,HCLTECH,nifty50,HOLD,BUY,Bullish,1434.8,"Strength 82/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Hourly weak."
 2026-12-01 04:44,HDFCLIFE,nifty50,WAIT,AVOID,Bullish,599.55,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Trend intact.
 2026-12-01 04:44,HDFCBANK,nifty50,HOLD,WAIT,Bullish,874.3,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-01 09:15,ADANIGREEN,next50,HOLD,WAIT,Bearish,1274.8,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-01 09:15,ADANIPOWER,next50,HOLD,WAIT,Neutral,201.2,"Strength 56/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-01 09:15,PIDILITIND,next50,HOLD,WAIT,Bullish,1573.0,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Early warning."
+2026-12-01 09:15,IOC,next50,WAIT,AVOID,Bullish,142.91,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Hourly weak.
+2026-12-01 09:15,BAJAJHLDNG,next50,HOLD,BUY,Bullish,12657.0,"Strength 84/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Extended."
+2026-12-01 09:15,INDIGO,nifty50,HOLD,BUY,Bullish,5644.1,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Hourly weak."
+2026-12-01 09:15,SUNPHARMA,nifty50,WAIT,HOLD,Bullish,1970.0,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-01 09:15,M&M,nifty50,WAIT,HOLD,Bullish,3500.0,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-01 09:15,LT,nifty50,WAIT,HOLD,Bullish,4200.0,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-01 09:15,HDFCLIFE,nifty50,AVOID,WAIT,Bullish,599.55,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-01 09:15,HDFCBANK,nifty50,WAIT,HOLD,Bullish,874.3,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
