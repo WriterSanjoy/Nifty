@@ -695,10 +695,11 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     try{ localStorage.setItem(KEY, JSON.stringify({v:1, items:MINE})); storeOk = true; }catch(e){ storeOk = false; }
   }
 
+  const GIFT_URL = 'https://zerodha.com/market/giftnifty';      // live GIFT Nifty page; change to any page you prefer
   function renderStrip(){
     const el = $('#strip'); const S = D.strip || [];
     el.innerHTML = S.map(i=>{ const inv = i.name==='India VIX', cls = inv ? (i.chg>0?'dn':i.chg<0?'up':'') : sign(i.chg);
-      return `<span class="i" title="${i.live?'Latest completed hourly bar, '+esc(i.t)+' IST, versus the last daily close':'Daily close of '+esc(i.t)}"><b>${esc(i.name)}</b>${Number(i.close).toLocaleString('en-IN',{maximumFractionDigits:2})} <span class="${cls}">${i.chg>0?'+':''}${i.chg.toFixed(2)}%</span>${i.live?' <span class="live">●</span>':''}</span>`; }).join('');
+      return `<span class="i" title="${i.live?'Latest completed hourly bar, '+esc(i.t)+' IST, versus the last daily close':'Daily close of '+esc(i.t)}"><b>${esc(i.name)}</b>${Number(i.close).toLocaleString('en-IN',{maximumFractionDigits:2})} <span class="${cls}">${i.chg>0?'+':''}${i.chg.toFixed(2)}%</span>${i.live?' <span class="live">●</span>':''}</span>`; }).join('') + `<span class="i"><a class="ext" style="margin-left:0" href="${GIFT_URL}" target="_blank" rel="noopener" title="GIFT Nifty trades almost round the clock but has no free data feed this dashboard can read, so this opens a live page"><b style="color:var(--ink)">Gift Nifty</b> ↗</a></span>`;
   }
   function ageBadge(){
     const el = $('#age'); if(!D.generated_utc){ el.textContent=''; return; }
@@ -831,6 +832,22 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   const RISK_KEY = 'nifty_risk_v1';
+  const STOP_METHODS = [['st','Daily supertrend line'],['low10','10-day low'],['low20','20-day low'],['sma20','20 DMA'],['sma50','50 DMA'],['chand','Chandelier: 22-day high − 3 × ATR'],['atr','2 × daily ATR below entry'],['pct','Fixed % below entry'],['custom','My own price']];
+  function stopFor(m, d, entry, pctIn, own){
+    const atr = d.atr_pct/100*d.close;
+    switch(m){
+      case 'st': return d.st_dir>0 ? d.st_line : null;
+      case 'low10': return d.low10;
+      case 'low20': return d.low20;
+      case 'sma20': return d.sma20;
+      case 'sma50': return d.sma50;
+      case 'chand': return d.hh22!=null ? d.hh22 - 3*atr : null;
+      case 'atr': return entry - 2*atr;
+      case 'pct': return pctIn>0 ? entry*(1-pctIn/100) : null;
+      case 'custom': return own>0 ? own : null;
+    }
+    return null;
+  }
   function sizePanel(){
     let st = {risk:5000, method:'st', sym:'', stop:''};
     try{ Object.assign(st, JSON.parse(localStorage.getItem(RISK_KEY)||'{}')); }catch(e){}
@@ -841,39 +858,43 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <label>Symbol<input id="z-sym" list="z-list" placeholder="e.g. ICICIBANK" value="${esc(st.sym)}" autocomplete="off"></label>
         <label>Most you accept losing on this trade ₹<input id="z-risk" type="number" min="0" step="100" value="${esc(st.risk)}"></label>
         <label>Entry price ₹ (blank = last price)<input id="z-entry" type="number" min="0" step="0.05"></label>
-        <label>Stop from<select id="z-method"><option value="st" ${st.method==='st'?'selected':''}>Daily supertrend line</option><option value="atr" ${st.method==='atr'?'selected':''}>2 × daily ATR below entry</option><option value="custom" ${st.method==='custom'?'selected':''}>My own price</option></select></label>
+        <label>Stop to highlight<select id="z-method">${STOP_METHODS.map(m=>`<option value="${m[0]}" ${st.method===m[0]?'selected':''}>${m[1]}</option>`).join('')}</select></label>
+        <label>Fixed % below entry<input id="z-pct" type="number" min="0.5" step="0.5" value="${esc(st.pct||5)}"></label>
         <label>My own stop price ₹<input id="z-stop" type="number" min="0" step="0.05" value="${esc(st.stop)}"></label>
       </div><datalist id="z-list">${opts}</datalist></div>
       <div class="card wide" id="z-out"></div>`;
   }
   function sizeCalc(){
     const g = id => document.getElementById(id);
-    const sym = normSym(g('z-sym').value), risk = +g('z-risk').value, method = g('z-method').value;
-    try{ localStorage.setItem(RISK_KEY, JSON.stringify({risk, method, sym, stop:g('z-stop').value})); }catch(e){}
+    const sym = normSym(g('z-sym').value), risk = +g('z-risk').value, method = g('z-method').value, pctIn = +g('z-pct').value, own = +g('z-stop').value;
+    try{ localStorage.setItem(RISK_KEY, JSON.stringify({risk, method, sym, stop:g('z-stop').value, pct:g('z-pct').value})); }catch(e){}
     const out = g('z-out'), q = quote(sym);
     if(!sym || !q){ out.innerHTML = `<span class="none">${sym ? 'No live data for '+esc(sym)+' (only Nifty 50 / Next 50 stocks).' : 'Pick a stock.'}</span>`; return; }
     const d = q.d, entry = +g('z-entry').value || q.px;
-    let stop = null, how = '';
-    if(method==='st'){ if(d.st_dir>0){ stop = d.st_line; how = 'daily supertrend line'; } else how = 'The daily supertrend is down, so it is above the price and gives no stop. Use the ATR method or your own price.'; }
-    else if(method==='atr'){ stop = entry*(1 - 2*d.atr_pct/100); how = `2 × daily ATR (${fmt(d.atr_pct)}% of price)`; }
-    else { stop = +g('z-stop').value || null; how = 'your own price'; }
-    let h = `<h2>${esc(sym)} · entry ${rupee(entry)}</h2>`;
-    if(!stop || stop >= entry || !(risk>0)){
-      out.innerHTML = h + `<span class="none">${!(risk>0) ? 'Enter the amount you accept losing.' : !stop ? esc(how) : 'The stop must be below the entry price.'}</span>`; return;
-    }
-    const per = entry - stop, qty = Math.floor(risk/per), val = qty*entry, dist = per/entry*100;
+    let h = `<h2>${esc(sym)} · entry ${rupee(entry)} · daily ATR ${fmt(d.atr_pct)}% of price</h2>`;
+    if(!(risk>0)){ out.innerHTML = h + '<span class="none">Enter the amount you accept losing.</span>'; return; }
+    const calc = m => { const stop = stopFor(m, d, entry, pctIn, own);
+      if(stop==null || !(stop>0) || stop>=entry) return {m, ok:false, stop}; const per = entry-stop, qty = Math.floor(risk/per);
+      return {m, ok:true, stop, per, qty, val:qty*entry, dist:per/entry*100, loss:qty*per}; };
+    const all = STOP_METHODS.map(x=>Object.assign({name:x[1]}, calc(x[0])));
+    const sel = all.find(x=>x.m===method);
     const warn = [];
-    if(dist < d.atr_pct) warn.push(`The stop is only ${fmt(dist)}% away, less than one day's typical range (${fmt(d.atr_pct)}%). It is likely to be hit by ordinary noise.`);
+    if(sel.ok && sel.dist < d.atr_pct) warn.push(`The highlighted stop is only ${fmt(sel.dist)}% away, less than one day's typical range (${fmt(d.atr_pct)}%). Ordinary noise is likely to hit it.`);
     if(d.event_days!=null && d.event_days<=7) warn.push(`${esc(d.event)} is close. Results can gap a price straight through a stop.`);
     if(q.sig!=='BUY') warn.push(`The Signal is ${q.sig}, not BUY.`);
     if(d.exh>=2) warn.push(`${d.exh} daily exhaustion flags: the up-move looks tired.`);
-    out.innerHTML = h + `<div class="kpis">
-      <div class="card kpi"><h2>Quantity</h2><div class="big">${qty.toLocaleString('en-IN')}</div><div class="none">shares</div></div>
-      <div class="card kpi"><h2>Position value</h2><div class="big">${rupee(val)}</div><div class="none">at ${rupee(entry)}</div></div>
-      <div class="card kpi"><h2>Stop</h2><div class="big">${rupee(stop)}</div><div class="none">${esc(how)}</div></div>
-      <div class="card kpi"><h2>Loss if stopped</h2><div class="big">${rupee(qty*per)}</div><div class="none">${fmt(dist)}% below entry</div></div></div>` +
+    const hint = {st:'Rides the trend; follows the daily supertrend. Not available when the supertrend is down.', low10:'Lowest low of the last 10 sessions: a tight swing stop.', low20:'Lowest low of the last 20 sessions: a looser swing stop.',
+      sma20:'Today\'s 20-day average; a common trend-following exit.', sma50:'Today\'s 50-day average; looser.', chand:'Highest high of 22 sessions minus 3 × ATR; a trailing stop that lets winners run.',
+      atr:'Entry minus twice the daily ATR.', pct:'A fixed percentage below the entry.', custom:'The price you typed.'};
+    const tr = x=>`<tr${x.m===method?' style="font-weight:700;background:var(--hl,rgba(36,87,214,.08))"':''}><td>${x.name}</td>` + (x.ok ? `<td>${rupee(x.stop)}</td><td>${fmt(x.dist)}%</td><td>${rupee(x.loss)}</td><td>${x.qty.toLocaleString('en-IN')}</td><td>${rupee(x.val)}</td>` : `<td colspan="5" class="none">${x.m==='custom'&&!(own>0)?'enter a price above':x.m==='st'&&!(d.st_dir>0)?'supertrend is down (above price)':x.stop!=null&&x.stop>=entry?'stop is not below the entry':'not available'}</td>`) + `<td class="none" style="text-align:left;white-space:normal;font-weight:400">${hint[x.m]}</td></tr>`;
+    out.innerHTML = h + (sel.ok ? `<div class="kpis">
+      <div class="card kpi"><h2>Quantity</h2><div class="big">${sel.qty.toLocaleString('en-IN')}</div><div class="none">shares</div></div>
+      <div class="card kpi"><h2>Position value</h2><div class="big">${rupee(sel.val)}</div><div class="none">at ${rupee(entry)}</div></div>
+      <div class="card kpi"><h2>Stop</h2><div class="big">${rupee(sel.stop)}</div><div class="none">${esc(sel.name)}</div></div>
+      <div class="card kpi"><h2>Loss if stopped</h2><div class="big">${rupee(sel.loss)}</div><div class="none">${fmt(sel.dist)}% below entry</div></div></div>` : `<div class="none">${esc(sel.name)} gives no usable stop for this stock right now. Pick another below.</div>`) +
       (warn.length ? `<ul style="margin:8px 0 0 18px">${warn.map(w=>`<li>${w}</li>`).join('')}</ul>` : '') +
-      `<div class="none" style="font-size:12px;margin-top:6px">Quantity = amount you accept losing ÷ (entry − stop), rounded down. Brokerage, taxes and slippage are not included.</div>`;
+      `<div class="tablewrap" style="max-height:none;margin-top:10px"><table><thead><tr><th>Stop method</th><th>Stop ₹</th><th>Distance</th><th>Loss if hit</th><th>Quantity</th><th>Position value</th><th>About</th></tr></thead><tbody>${all.map(tr).join('')}</tbody></table></div>` +
+      `<div class="none" style="font-size:12px;margin-top:6px">Quantity = amount you accept losing ÷ (entry − stop), rounded down. A tighter stop buys more shares but is hit more often; a looser one buys fewer. Brokerage, taxes and slippage are not included, and a gap can fill worse than the stop.</div>`;
   }
 
   function manage(){
@@ -912,7 +933,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     body.innerHTML = sub==='overview' ? overview() : sub==='holdings' ? holdingsTable() : sub==='watchlist' ? watchTable() : sub==='size' ? sizePanel() : manage();
     body.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ editing=b.dataset.edit; mineMsg=''; sub='manage'; setHash(); renderAll(); window.scrollTo(0,0); });
     body.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ if(confirm('Remove '+b.dataset.del+' from My stocks?')){ MINE = MINE.filter(x=>x.sym!==b.dataset.del); saveMine(); renderAll(); } });
-    if(sub==='size'){ ['z-sym','z-risk','z-entry','z-method','z-stop'].forEach(id=>document.getElementById(id).addEventListener('input',sizeCalc)); sizeCalc(); return; }
+    if(sub==='size'){ ['z-sym','z-risk','z-entry','z-method','z-stop','z-pct'].forEach(id=>document.getElementById(id).addEventListener('input',sizeCalc)); sizeCalc(); return; }
     if(sub!=='manage') return;
     const msg = t => { mineMsg = t; $('#m-msg').textContent = t; };
     $('#m-save').onclick = ()=>{ const t = upsert($('#m-sym').value, +$('#m-qty').value, +$('#m-avg').value, $('#m-note').value.trim()); editing=null; mineMsg=t; renderAll(); };

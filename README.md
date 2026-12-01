@@ -452,7 +452,7 @@ First time: click ⚙ and paste a **fine-grained GitHub token** limited to this 
 - **Live scorecard** (Summary tabs). Each daily candle the builder saves every stock's Strength and Signal to `signal_snapshots.csv`. The scorecard then shows, for BUY / HOLD / WAIT / AVOID, the average return 5, 20 and 60 trading days later versus the average of all 100 stocks (entry at the next day's open), with the hit rate and the count. It is your own forward record, free of backtest bias. It starts empty and fills in over weeks; do not read much into it before a few months. The file also stores whether the Nifty was above or below its 200 DMA that day, for a later look at market regimes.
 - **Sector** column and **BUY stocks by sector** card: Yahoo's sector for each stock. The card warns when one sector is 40% or more of the BUY list. **Holdings by sector** in My stocks → Overview shows the real concentration of what you hold.
 - **Events** column (⚑): results or ex-dividend dates within the next 21 / 14 days, from Yahoo. Indian company dates can be estimates, so check the exchange. My stocks → Overview lists a held or watched stock under "Needs a look" when results are within a week.
-- **Position size** (My stocks tab): enter the most you accept losing on a trade; it uses the daily supertrend line, 2 x daily ATR below the entry, or your own price as the stop, and returns the quantity. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
+- **Position size** (My stocks tab): enter the most you accept losing on a trade and pick a stock. A table lists nine ways to place the stop side by side, each with its stop price, distance, loss if hit, quantity and position value: daily supertrend line, 10-day low, 20-day low, 20 DMA, 50 DMA, Chandelier (22-day high minus 3 x ATR), 2 x daily ATR below entry, a fixed percentage, or your own price. Choose one to highlight it. A tighter stop buys more shares but is hit more often. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
 - **Index list changes.** When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
 - **fundamentals_history.csv** grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.
 
@@ -482,7 +482,7 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 | Live scorecard, sector tags and concentration, event dates, position size from a stop | Scorecard fills in over months |
 | Daily fundamentals history | `fundamentals_history.csv`, for a later valuation test |
 | Index list change notes | Who joined or left Nifty 50 / Next 50, kept for 14 days |
-| Index strip at the top | Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session |
+| Index strip at the top | Nifty 50, Next 50, Bank Nifty, India VIX; ● = latest hourly bar during the session. A Gift Nifty link opens a live page (no free data feed that the builder can read) |
 
 **Offered but not done (say the word)**
 
@@ -495,6 +495,8 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 | Scorecard split by market regime | The regime (Nifty above or below its 200 DMA) is already saved in `signal_snapshots.csv`; needs months of data |
 | Value ideas test (cheap + strong) | Needs a year or so of `fundamentals_history.csv` first |
 | Shrinking repo history | Every refresh is a commit; if the repo gets big, move the data files to a separate branch or squash old history |
+
+| Gift Nifty value in the strip | Yahoo has no reliable ticker for it. If you find a free data page or feed you trust, tell me and I will read it; until then it is a link |
 
 **Decided against**
 

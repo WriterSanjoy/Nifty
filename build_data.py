@@ -338,6 +338,7 @@ def analyze(df, vol=None, bench=None):
         "ma_20_50": ma2050, "ma_20_50_days": ma2050_d,
         "ma_50_200": ma50200, "ma_50_200_days": ma50200_d,
         "atr_pct": r(atr_pct), "st_dist": r(st_dist, 1), "breakout": breakout,
+        "low10": r(float(l.tail(10).min())), "low20": r(float(l.tail(20).min())), "hh22": r(float(h.tail(22).max())),   # for the stop ideas in Position size
         "rs63": None if rs63 is None else r(rs63, 1),
         "spark": [round(float(x), 2) for x in c.tail(60)],
     }
