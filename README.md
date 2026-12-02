@@ -452,6 +452,16 @@ First time: click ⚙ and paste a **fine-grained GitHub token** limited to this 
 - **Live scorecard** (Summary tabs). Each daily candle the builder saves every stock's Strength and Signal to `signal_snapshots.csv`. The scorecard then shows, for BUY / HOLD / WAIT / AVOID, the average return 5, 20 and 60 trading days later versus the average of all 100 stocks (entry at the next day's open), with the hit rate and the count. It is your own forward record, free of backtest bias. It starts empty and fills in over weeks; do not read much into it before a few months. The file also stores whether the Nifty was above or below its 200 DMA that day, for a later look at market regimes.
 - **Sector** column and **BUY stocks by sector** card: Yahoo's sector for each stock. The card warns when one sector is 40% or more of the BUY list. **Holdings by sector** in My stocks → Overview shows the real concentration of what you hold.
 - **Events** column (⚑): results or ex-dividend dates within the next 21 / 14 days, from Yahoo. Indian company dates can be estimates, so check the exchange. My stocks → Overview lists a held or watched stock under "Needs a look" when results are within a week.
+- **Regime and SL rule columns** (both stock tables, with filter buttons 1 / 2 / 3 on the daily tabs). Each stock is placed in the first regime it fits, checked in this order:
+
+  | Order | Regime | Use it for | Rule | Stop rule |
+  |---|---|---|---|---|
+  | 1st | **2 Extended** | Managing holdings (finding the exit) | Signal BUY or HOLD, and any of: bear RSI/MFI divergence, Exh 2 or more, more than 30% above the 200 DMA, RSI 70 or more | 10-day low or 2 x ATR; smaller position, consider partial profits |
+  | 2nd | **1 Breakout** | New money | Signal BUY, a 20-day breakout (BO20) or within 3% of the 52-week high, Exh 0-1, ADX 25 or more, volume at least average, RS rank 80 or more | 2 x ATR below entry; switch to the Chandelier trail once up 1-2 ATR |
+  | 3rd | **3 Base / pullback** | Watchlist | Trend not Bearish and Signal not AVOID, and either ADX under 25, Trend Neutral, or a 3-20% dip below the 52-week high with RSI 40-60 and price above the 50 DMA | 20-day low or 50 DMA, whichever is closer; wait for a breakout before buying |
+  | – | none | No new entry | Signal AVOID, Trend Bearish, or none of the above | – |
+
+  Picking a stock in Position size pre-selects the stop that matches its regime. The rules are rules of thumb and have not been backtested; judge them by how stocks move between groups over a few weeks. Thresholds are in `regime_of()` in build_data.py.
 - **Position size** (My stocks tab): enter the most you accept losing on a trade and pick a stock. A table lists nine ways to place the stop side by side, each with its stop price, distance, loss if hit, quantity and position value: daily supertrend line, 10-day low, 20-day low, 20 DMA, 50 DMA, Chandelier (22-day high minus 3 x ATR), 2 x daily ATR below entry, a fixed percentage, or your own price. Choose one to highlight it. A tighter stop buys more shares but is hit more often. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
 - **Index list changes.** When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
 - **fundamentals_history.csv** grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.
@@ -466,6 +476,7 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 |---|---|
 | Website with left menu and top sub-tabs, hourly auto-refresh in market hours | GitHub Action plus Vercel; Windows Task Scheduler is your main trigger |
 | "What changed since last run" signal log | 14-day log in `signals.json`, permanent yearly CSV `signal_history_<year>.csv` with optional pruning |
+| Regime and SL rule columns | Three regimes (Breakout = new money, Extended = manage holdings, Base / pullback = watchlist) with a matching stop rule; Position size pre-selects the stop. Rules are untested rules of thumb |
 | Safe publish | A bad build never overwrites good data; hourly and 15-minute failures fall back or drop quietly |
 | Watchlist and holdings highlight (your priority) | My stocks tab, stored only in your browser |
 | From 52W low, PE, forward PE, PB, Graham value and gap | Graham = sqrt(22.5 x EPS x book value per share) |

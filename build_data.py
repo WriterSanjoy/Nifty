@@ -878,6 +878,36 @@ def decide(d, hr=None):
     return decide_signal(d, hr) if SIGNAL_MODEL == "legacy" else decide_strength(d, hr)
 
 
+REGIMES = {1: ("Breakout", "New money", "2 x ATR below entry; switch to the Chandelier trail once up 1-2 ATR", "atr"),
+           2: ("Extended", "Manage holdings", "10-day low or 2 x ATR; smaller position, consider partial profits", "low10"),
+           3: ("Base / pullback", "Watchlist", "20-day low or 50 DMA, whichever is closer; wait for a breakout before buying", "low20")}
+
+
+def regime_of(r):
+    """Group a stock into one of three regimes (checked in this order, first match wins), or None.
+    2 Extended: BUY/HOLD with a warning sign.  1 Breakout: BUY, at highs, trending, volume, strong RS, few warnings.
+    3 Base / pullback: not Bearish and not AVOID, and either not trending, Neutral, or a dip inside an uptrend."""
+    sig, lab = r.get("signal"), r.get("label")
+    g = lambda k, d=None: r.get(k) if r.get(k) is not None else d
+    bear_div = (g("rsi_div", 0) < 0) or (g("mfi_div", 0) < 0)
+    if sig in ("BUY", "HOLD") and (bear_div or g("exh", 0) >= 2 or g("vs200", 0) > 30 or g("rsi", 0) >= 70):
+        return 2
+    if (sig == "BUY" and (g("breakout", 0) > 0 or g("from_hi52", -99) >= -3) and g("exh", 0) <= 1 and g("adx", 0) >= 25
+            and g("vol_ratio", 0) >= 1.0 and g("rs_rank", 0) >= 80):
+        return 1
+    if lab != "Bearish" and sig != "AVOID" and sig is not None:
+        dip = (-20 <= g("from_hi52", 0) <= -3 and 40 <= g("rsi", 0) <= 60 and g("sma50") is not None and r["close"] > g("sma50"))
+        if g("adx", 99) < 25 or lab == "Neutral" or dip:
+            return 3
+    return None
+
+
+def apply_regimes(r):
+    n = regime_of(r)
+    r["rg"] = n
+    r["rg_name"], r["rg_use"], r["rg_sl"], r["rg_m"] = REGIMES[n] if n else (None, None, None, None)
+
+
 def build_hourly(uni, universes):
     tick = set()
     for x in uni.values():
@@ -906,6 +936,9 @@ def build_hourly(uni, universes):
                       strength=r.get("strength"), sector=r.get("sector"), event=r.get("event"), event_days=r.get("event_days"))
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
+            apply_regimes(r)
+            for k in ("rg", "rg_name", "rg_use", "rg_sl", "rg_m"):
+                hr[k] = r[k]
             out["stocks"].append(hr)
     out["m15"] = None
     try:                                                      # optional 15-minute layer; never blocks the build

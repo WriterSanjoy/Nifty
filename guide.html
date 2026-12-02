@@ -787,10 +787,53 @@ python build_data.py
 <li><strong>Live scorecard</strong> (Summary tabs). Each daily candle the builder saves every stock's Strength and Signal to <code>signal_snapshots.csv</code>. The scorecard then shows, for BUY / HOLD / WAIT / AVOID, the average return 5, 20 and 60 trading days later versus the average of all 100 stocks (entry at the next day's open), with the hit rate and the count. It is your own forward record, free of backtest bias. It starts empty and fills in over weeks; do not read much into it before a few months. The file also stores whether the Nifty was above or below its 200 DMA that day, for a later look at market regimes.</li>
 <li><strong>Sector</strong> column and <strong>BUY stocks by sector</strong> card: Yahoo's sector for each stock. The card warns when one sector is 40% or more of the BUY list. <strong>Holdings by sector</strong> in My stocks → Overview shows the real concentration of what you hold.</li>
 <li><strong>Events</strong> column (⚑): results or ex-dividend dates within the next 21 / 14 days, from Yahoo. Indian company dates can be estimates, so check the exchange. My stocks → Overview lists a held or watched stock under "Needs a look" when results are within a week.</li>
-<li><strong>Position size</strong> (My stocks tab): enter the most you accept losing on a trade and pick a stock. A table lists nine ways to place the stop side by side, each with its stop price, distance, loss if hit, quantity and position value: daily supertrend line, 10-day low, 20-day low, 20 DMA, 50 DMA, Chandelier (22-day high minus 3 x ATR), 2 x daily ATR below entry, a fixed percentage, or your own price. Choose one to highlight it. A tighter stop buys more shares but is hit more often. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.</li>
-<li><strong>Index list changes.</strong> When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.</li>
-<li><strong>fundamentals_history.csv</strong> grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.</li>
+<li><strong>Regime and SL rule columns</strong> (both stock tables, with filter buttons 1 / 2 / 3 on the daily tabs). Each stock is placed in the first regime it fits, checked in this order:</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Regime</th>
+<th>Use it for</th>
+<th>Rule</th>
+<th>Stop rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1st</td>
+<td><strong>2 Extended</strong></td>
+<td>Managing holdings (finding the exit)</td>
+<td>Signal BUY or HOLD, and any of: bear RSI/MFI divergence, Exh 2 or more, more than 30% above the 200 DMA, RSI 70 or more</td>
+<td>10-day low or 2 x ATR; smaller position, consider partial profits</td>
+</tr>
+<tr>
+<td>2nd</td>
+<td><strong>1 Breakout</strong></td>
+<td>New money</td>
+<td>Signal BUY, a 20-day breakout (BO20) or within 3% of the 52-week high, Exh 0-1, ADX 25 or more, volume at least average, RS rank 80 or more</td>
+<td>2 x ATR below entry; switch to the Chandelier trail once up 1-2 ATR</td>
+</tr>
+<tr>
+<td>3rd</td>
+<td><strong>3 Base / pullback</strong></td>
+<td>Watchlist</td>
+<td>Trend not Bearish and Signal not AVOID, and either ADX under 25, Trend Neutral, or a 3-20% dip below the 52-week high with RSI 40-60 and price above the 50 DMA</td>
+<td>20-day low or 50 DMA, whichever is closer; wait for a breakout before buying</td>
+</tr>
+<tr>
+<td>–</td>
+<td>none</td>
+<td>No new entry</td>
+<td>Signal AVOID, Trend Bearish, or none of the above</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p>Picking a stock in Position size pre-selects the stop that matches its regime. The rules are rules of thumb and have not been backtested; judge them by how stocks move between groups over a few weeks. Thresholds are in <code>regime_of()</code> in build_data.py.
+- <strong>Position size</strong> (My stocks tab): enter the most you accept losing on a trade and pick a stock. A table lists nine ways to place the stop side by side, each with its stop price, distance, loss if hit, quantity and position value: daily supertrend line, 10-day low, 20-day low, 20 DMA, 50 DMA, Chandelier (22-day high minus 3 x ATR), 2 x daily ATR below entry, a fixed percentage, or your own price. Choose one to highlight it. A tighter stop buys more shares but is hit more often. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
+- <strong>Index list changes.</strong> When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
+- <strong>fundamentals_history.csv</strong> grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.</p>
 <h2 id="ideas-list-and-status-to-remind-me-later">Ideas list and status (to remind me later)</h2>
 <p>Rebuilt from our conversation, so it may miss something: tell me if an idea you remember is not here.</p>
 <p><strong>Done</strong></p>
@@ -809,6 +852,10 @@ python build_data.py
 <tr>
 <td>"What changed since last run" signal log</td>
 <td>14-day log in <code>signals.json</code>, permanent yearly CSV <code>signal_history_&lt;year&gt;.csv</code> with optional pruning</td>
+</tr>
+<tr>
+<td>Regime and SL rule columns</td>
+<td>Three regimes (Breakout = new money, Extended = manage holdings, Base / pullback = watchlist) with a matching stop rule; Position size pre-selects the stop. Rules are untested rules of thumb</td>
 </tr>
 <tr>
 <td>Safe publish</td>
