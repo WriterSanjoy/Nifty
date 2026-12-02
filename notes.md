@@ -35,7 +35,7 @@ YYYY-MM-DD  SYMBOL   Strength __  Signal ____
 
 
 Screener Query
-Funda picks (growth at a reasonable price, non-financials)
+📌Funda picks (growth at a reasonable price, non-financials)
 
 Market Capitalization > 15000 AND
 Return on equity > 15 AND
@@ -54,13 +54,14 @@ Price to Earning > 0 AND
 Price to Earning < 40 AND
 PEG Ratio > 0 AND
 PEG Ratio < 1.5
-Changed: added the 5-year average ROE and ROCE, so a peak year can't pass on its own.
+
+🟢Changed: added the 5-year average ROE and ROCE, so a peak year can't pass on its own.
 Changed: debt to equity relaxed from 0.25 to 0.5, to match the other query and avoid an empty list.
 Changed: "Net cash flow > 0" replaced with "Cash from operations > Net Profit".
 Changed: added a pledge check and 3-year profit growth.
 Changed: PE limit raised from 30 to 40 and PEG from 1.3 to 1.5, so good compounders aren't dropped. Go back to 30 and 1.3 if the list is too long.
 
-Funda picks-Large (strict quality and safety, non-financials)
+📌Funda picks-Large (strict quality and safety, non-financials)
 
 Market Capitalization > 30000 AND
 Return on equity > 15 AND
@@ -75,10 +76,11 @@ Profit growth 3Years > 10 AND
 Interest Coverage Ratio > 5 AND
 Cash from operations last year > Net Profit last year AND
 Free cash flow last year > 0
-Changed: added the 5-year averages and a free cash flow check.
+
+🟢Changed: added the 5-year averages and a free cash flow check.
 Watch: if a known debt-free company is missing, remove the interest coverage line and run again, in case Screener leaves that blank when there's no interest.
 
-Optional third query for banks and NBFCs (they can't pass either one above)
+📌Optional third query for banks and NBFCs (they can't pass either one above)
 
 Market Capitalization > 30000 AND
 Return on equity > 15 AND
