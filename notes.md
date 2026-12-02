@@ -33,3 +33,6 @@ YYYY-MM-DD  SYMBOL   Strength __  Signal ____
   Entry / size: start small; add when price reclaims 50 DMA (~2,665) and supertrend turns up.
   Wrong if: falls below recent low (~2,330). Check gold price and loan growth.
 
+
+Screener Query
+
