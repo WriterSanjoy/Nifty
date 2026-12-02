@@ -885,7 +885,7 @@ REGIMES = {1: ("Breakout", "New money", "2 x ATR below entry; switch to the Chan
 
 
 def regime_of(r):
-    """Returns (regime, why). Regime is 1, 2, 3 or None; checked in this order: 2, 1, 3 (first match wins).
+    """Returns (regime, why, warnings). warnings = number of warning signs for Regime 2, else None. Regime is 1, 2, 3 or None; checked in this order: 2, 1, 3 (first match wins).
     2 Extended: BUY/HOLD with a warning sign.  1 Breakout: BUY, at highs, trending, volume, strong RS, few warnings.
     3 Base / pullback: not Bearish and not AVOID, and either not trending, Neutral, or a dip inside an uptrend.
     why lists the condition(s) that put the stock there, so the thresholds can be tuned."""
@@ -899,10 +899,10 @@ def regime_of(r):
         if g("vs200", 0) > REGIME_VS200_MAX: w.append(f"{g('vs200'):.0f}% above 200 DMA")
         if g("rsi", 0) >= 70: w.append(f"RSI {g('rsi'):.0f}")
         if w:
-            return 2, ", ".join(w)
+            return 2, ", ".join(w), len(w)
     if (sig == "BUY" and (g("breakout", 0) > 0 or g("from_hi52", -99) >= -3) and g("exh", 0) <= 1 and g("adx", 0) >= 25
             and g("vol_ratio", 0) >= 1.0 and g("rs_rank", 0) >= 80):
-        return 1, ("20-day breakout" if g("breakout", 0) > 0 else f"{g('from_hi52'):.1f}% from 52w high") + f", ADX {g('adx'):.0f}, RS {g('rs_rank')}"
+        return 1, ("20-day breakout" if g("breakout", 0) > 0 else f"{g('from_hi52'):.1f}% from 52w high") + f", ADX {g('adx'):.0f}, RS {g('rs_rank')}", None
     if lab != "Bearish" and sig != "AVOID" and sig is not None:
         dip = (-20 <= g("from_hi52", 0) <= -3 and 40 <= g("rsi", 0) <= 60 and g("sma50") is not None and r["close"] > g("sma50"))
         why = []
@@ -910,17 +910,17 @@ def regime_of(r):
         if lab == "Neutral": why.append("Trend Neutral")
         if dip: why.append(f"{g('from_hi52'):.0f}% dip, RSI {g('rsi'):.0f}")
         if why:
-            return 3, ", ".join(why)
+            return 3, ", ".join(why), None
     if sig in ("BUY", "HOLD") and lab == "Bearish":
-        return None, "daily Trend is Bearish"
+        return None, "daily Trend is Bearish", None
     if sig in ("BUY", "HOLD"):
-        return None, "BUY/HOLD but not a breakout (check ADX, volume, RS rank)"
-    return None, None
+        return None, "BUY/HOLD but not a breakout (check ADX, volume, RS rank)", None
+    return None, None, None
 
 
 def apply_regimes(r):
-    n, why = regime_of(r)
-    r["rg"], r["rg_why"] = n, why
+    n, why, k = regime_of(r)
+    r["rg"], r["rg_why"], r["rg_n"] = n, why, k
     r["rg_name"], r["rg_use"], r["rg_sl"], r["rg_m"] = REGIMES[n] if n else (None, None, None, None)
 
 
@@ -953,7 +953,7 @@ def build_hourly(uni, universes):
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             apply_regimes(r)
-            for k in ("rg", "rg_why", "rg_name", "rg_use", "rg_sl", "rg_m"):
+            for k in ("rg", "rg_why", "rg_n", "rg_name", "rg_use", "rg_sl", "rg_m"):
                 hr[k] = r[k]
             out["stocks"].append(hr)
     out["m15"] = None
