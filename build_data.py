@@ -267,6 +267,11 @@ def analyze(df, vol=None, bench=None):
     if cross200.nunique() > 1:
         crossed_200 = int(cross200.iloc[-1])  # +1 crossed above, -1 crossed below recently
 
+    try:                                                      # weekly RSI: Friday closes, the latest (possibly partial) week included
+        wk = c.resample("W-FRI").last().dropna()
+        rsi_w = float(rsi(wk, P["rsi_len"]).iloc[-1]) if len(wk) > P["rsi_len"] * 2 else float("nan")
+    except Exception:
+        rsi_w = float("nan")
     rsi_div = divergence(c, rsi_)
     mfi_div = divergence(c, mfi_) if has_vol else 0
 
@@ -324,7 +329,7 @@ def analyze(df, vol=None, bench=None):
         "trend": r(trend), "mom": r(mom), "volscore": r(vscore),
         "st_dir": int(st_dir.iloc[-1]), "st_days": st_days, "st_line": r(last(st_line)),
         "adx": r(last(adx_), 1), "pdi": r(last(pdi), 1), "mdi": r(last(mdi), 1),
-        "rsi": r(last(rsi_), 1), "mfi": r(last(mfi_), 1),
+        "rsi": r(last(rsi_), 1), "mfi": r(last(mfi_), 1), "rsi_w": r(rsi_w, 1),
         "vol_ratio": r(vol_ratio),
         "sma20": r(last(sma_f)), "sma50": r(last(sma_m)), "sma200": r(last(sma_s)),
         "vs200": r((close / last(sma_s) - 1) * 100, 1),

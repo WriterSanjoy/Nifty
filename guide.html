@@ -831,6 +831,8 @@ python build_data.py
 </tbody>
 </table>
 <p>Picking a stock in Position size pre-selects the stop that matches its regime. The rules are rules of thumb and have not been backtested; judge them by how stocks move between groups over a few weeks. Thresholds are in <code>regime_of()</code> in build_data.py (the 200 DMA stretch is <code>REGIME_VS200_MAX</code>). In Regime 2 the badge shows <strong>⚠n</strong>, the number of warning signs (bear RSI divergence, bear MFI divergence, Exh 2+, over 40% above the 200 DMA, RSI 70+): 1 is mild, 2 moderate, 3 or more strong. Sorting by Regime lists the highest count first. The <strong>Regime why</strong> column and the badge hover show what put each stock there.
+- <strong>Quality list</strong> (My stocks → Quality list). For finding long-term value among laggards: run your fundamental filter on Screener or Dhan, paste the NSE symbols that passed, give the screen a name and date. The list is stored only in your browser (Export / Import JSON to back it up or move it). Stocks on it get a <strong>Quality ✓</strong> column and a <strong>✓ Quality</strong> filter on the daily tabs, and a "Laggard quality" table shows them weakest price first (WAIT / AVOID by default) with the distance from the 52-week high, RSI and weekly RSI, PE, forward PE, PB and Graham gap. A weak price on a company that passed your screen is a candidate, not a signal: check why it is lagging. The dashboard cannot see profit trend, debt or cash flow, which is the job of your screen. A list older than 45 days is flagged.
+- <strong>Weekly RSI</strong> (<code>RSI wk</code>): RSI(14) on Friday closes, from the same daily history. Below about 70 there is still room on the weekly chart.
 - <strong>Position size</strong> (My stocks tab): enter the most you accept losing on a trade and pick a stock. A table lists nine ways to place the stop side by side, each with its stop price, distance, loss if hit, quantity and position value: daily supertrend line, 10-day low, 20-day low, 20 DMA, 50 DMA, Chandelier (22-day high minus 3 x ATR), 2 x daily ATR below entry, a fixed percentage, or your own price. Choose one to highlight it. A tighter stop buys more shares but is hit more often. It warns when the stop is tighter than one day's typical range, when results are close, when the Signal is not BUY, or when there are exhaustion flags. It is arithmetic, not advice, and gaps can fill worse than the stop.
 - <strong>Index list changes.</strong> When a stock joins or leaves the Nifty 50 or Next 50, a data note says who, and stays for 14 days. A newly listed stock has little history, so Strength and some indicators appear only after about a year.
 - <strong>fundamentals_history.csv</strong> grows by about 100 rows a day (roughly 1.5 MB a year). Delete old rows by hand if you ever want it smaller.</p>
@@ -852,6 +854,10 @@ python build_data.py
 <tr>
 <td>"What changed since last run" signal log</td>
 <td>14-day log in <code>signals.json</code>, permanent yearly CSV <code>signal_history_&lt;year&gt;.csv</code> with optional pruning</td>
+</tr>
+<tr>
+<td>Weekly RSI, Quality list and Laggard quality view</td>
+<td>Paste symbols that passed a Screener / Dhan filter; the dashboard adds the price side. Stored in your browser</td>
 </tr>
 <tr>
 <td>Regime and SL rule columns</td>
