@@ -83,3 +83,9 @@ t,symbol,universe,from,to,label,px,why
 2026-12-02 14:21,HDFCLIFE,nifty50,AVOID,WAIT,Bullish,587.2,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: Early warning."
 2026-12-02 14:26,AXISBANK,nifty50,WAIT,HOLD,Bullish,1395.5,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
 2026-12-02 15:06,AXISBANK,nifty50,HOLD,WAIT,Bullish,1395.5,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Pullback."
+2026-12-02 16:20,SIEMENS,next50,WAIT,HOLD,Bullish,3749.5,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-02 16:20,NESTLEIND,nifty50,WAIT,AVOID,Neutral,1286.6,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-02 16:20,NTPC,nifty50,AVOID,WAIT,Neutral,325.0,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-02 16:20,BHARTIARTL,nifty50,HOLD,WAIT,Neutral,2050.0,"Strength 55/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-02 16:20,AXISBANK,nifty50,WAIT,HOLD,Bullish,1408.8,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-02 16:20,TCS,nifty50,HOLD,WAIT,Bullish,2522.3,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
