@@ -1,4 +1,4 @@
-📌Buy 26000 PE + Sell 25100 PE
+❌📌Buy 25700 PE + Sell 25000 PE
 🟢Daily red reversal candle or closes below 25,730
 Exit Levels:
 	• ➡️Profit Zone: 25,100 – 25,200 (rising 20-day EMA).
