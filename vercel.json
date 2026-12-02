@@ -11,5 +11,5 @@
       ]
     }
   ],
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)notes.md'"
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)notes.md' ':(exclude)my-data.json'"
 }

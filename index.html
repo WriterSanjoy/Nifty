@@ -869,7 +869,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       (ageDays!=null && ageDays>45 ? ` · <b style="color:var(--bear)">${ageDays} days old: re-run your screens</b>` : '') +
       (unknown.length ? `<br>Not in Nifty 50 / Next 50, so no data here (${unknown.length}): ${esc(unknown.join(', '))}` : '') : 'No list saved yet.';
     let h = `<div class="card wide"><h2>Quality list</h2>
-      <p class="none" style="margin-top:0">Run your Screener queries and paste the <b>NSE symbols</b> from each result into its own box (one per line or comma-separated; use the NSE code column, not company names). <b>Tier A</b> = on both query 1 and query 2. <b>Tier B</b> = on any one list. The lists stay in this browser; they never go to GitHub. The table below shows them weakest price first.</p>
+      <p class="none" style="margin-top:0">Run your Screener queries and paste the <b>NSE symbols</b> from each result into its own box (one per line or comma-separated; use the NSE code column, not company names). <b>Tier A</b> = on both query 1 and query 2. <b>Tier B</b> = on any one list. The lists stay in this browser unless you press Save to GitHub (My stocks → Add / backup). The table below shows them weakest price first.</p>
       <div class="form"><label>Notes on the screens (so you can repeat them)<input id="q-name" value="${esc(Q.name)}" placeholder="e.g. Funda picks, 5y avg ROE/ROCE added"></label>
         <label>Screen date<input id="q-date" type="date" value="${esc(Q.date || new Date().toISOString().slice(0,10))}"></label></div>
       <div class="qgrid">${QN.map(x=>`<label>${x[1]}<textarea id="q-${x[0]}" rows="5" placeholder="HEROMOTOCO, POLYCAB, ...">${esc(Q.lists[x[0]].join(', '))}</textarea></label>`).join('')}</div>
@@ -914,6 +914,75 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const lag = $('#q-lag'), all = $('#q-all');
     if(lag) lag.onclick = ()=>{ qLagOnly = true; renderAll(); };
     if(all) all.onclick = ()=>{ qLagOnly = false; renderAll(); };
+  }
+
+  // ---------------------------------------------------------------- Save / load My stocks + Quality lists in the repo (my-data.json)
+  // Shares the GitHub token, repo and branch with the notes page (same browser storage), so enter the token once. Buttons only: nothing syncs by itself.
+  const CFG_KEY = 'nifty_notes_cfg_v1', SYNC_KEY = 'nifty_sync_v1';
+  let syncMsg = '';
+  function syncCfg(){
+    const c = {repo:'WriterSanjoy/Nifty', branch:'main', token:''}, p = {path:'my-data.json', sha:null};
+    try{ Object.assign(c, JSON.parse(localStorage.getItem(CFG_KEY)||'{}')); }catch(e){}
+    try{ Object.assign(p, JSON.parse(localStorage.getItem(SYNC_KEY)||'{}')); }catch(e){}
+    return {repo:c.repo||'WriterSanjoy/Nifty', branch:c.branch||'main', token:c.token||'', path:p.path||'my-data.json', sha:p.sha||null};
+  }
+  function syncStore(patch){      // token, repo and branch go to the shared notes config; path and last sha stay here
+    const c = syncCfg(); const n = Object.assign({}, c, patch);
+    try{ const old = JSON.parse(localStorage.getItem(CFG_KEY)||'{}'); localStorage.setItem(CFG_KEY, JSON.stringify(Object.assign(old, {repo:n.repo, branch:n.branch, token:n.token}))); }catch(e){}
+    try{ localStorage.setItem(SYNC_KEY, JSON.stringify({path:n.path, sha:n.sha})); }catch(e){}
+    return n;
+  }
+  function syncCard(){
+    const c = syncCfg();
+    return `<div class="card wide"><h2>Save to GitHub / load from GitHub</h2>
+      <p class="none" style="margin-top:0">Keeps My stocks and the Quality lists in <b>${esc(c.path)}</b> in this app's repo, so another laptop only needs <b>Load from GitHub</b>. Nothing syncs by itself: you press the button. The repo should be <b>private</b>, because this file lists your symbols and notes. The token is the same one the notes page uses (fine-grained, this repo only, Contents: read and write). It is stored in this browser and sent only to GitHub.</p>
+      <div class="form"><label>Personal access token<input id="s-token" type="password" value="${esc(c.token)}" autocomplete="off"></label>
+        <label>Repo (owner/name)<input id="s-repo" value="${esc(c.repo)}"></label>
+        <label>File path in repo<input id="s-path" value="${esc(c.path)}"></label></div>
+      <div style="margin-top:8px"><button class="btn primary" id="s-save">Save to GitHub</button> <button class="btn" id="s-load">Load from GitHub</button></div>
+      <div class="msg" id="s-msg">${esc(syncMsg)}</div></div>`;
+  }
+  function wireSync(){
+    const b64 = t => { let x = ''; new TextEncoder().encode(t).forEach(c=>x+=String.fromCharCode(c)); return btoa(x); };
+    const unb64 = t => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\n/g,'')), c=>c.charCodeAt(0)));
+    const say = t => { syncMsg = t; const e = $('#s-msg'); if(e) e.textContent = t; };
+    const read = () => syncStore({token:$('#s-token').value.trim(), repo:$('#s-repo').value.trim()||'WriterSanjoy/Nifty', path:$('#s-path').value.trim()||'my-data.json'});
+    const api = c => `https://api.github.com/repos/${c.repo}/contents/${c.path.split('/').map(encodeURIComponent).join('/')}`;
+    const hdr = c => ({Accept:'application/vnd.github+json', Authorization:'Bearer '+c.token});
+    const why = r => r.status===401 ? ' (the token was rejected)' : r.status===403 ? ' (the token cannot access this repo, or a rate limit)' : r.status===404 ? ' (check the repo name and that the token covers it)' : '';
+    async function getRemote(c){
+      const r = await fetch(api(c)+'?ref='+encodeURIComponent(c.branch)+'&t='+Date.now(), {headers:hdr(c), cache:'no-store'});
+      if(r.status===404){ const u = await fetch('https://api.github.com/repos/'+c.repo, {headers:hdr(c)}); if(u.ok) return null; }   // repo reachable, file missing
+      if(!r.ok) throw new Error('GitHub said '+r.status+why(r));
+      return r.json();
+    }
+    $('#s-save').onclick = async ()=>{
+      const c = read(); if(!c.token){ say('Enter a token first.'); return; }
+      try{
+        say('Saving…');
+        const remote = await getRemote(c), remoteSha = remote ? remote.sha : null;
+        if(remoteSha && remoteSha!==c.sha && !confirm('The file on GitHub differs from what this browser last saved or loaded (maybe saved from another laptop). Overwrite it with this browser\'s data?')){ say('Not saved.'); return; }
+        const payload = {v:1, saved:new Date().toISOString(), mine:MINE, quality:{name:Q.name, date:Q.date, lists:Q.lists}};
+        const body = {message:'Update my-data.json', content:b64(JSON.stringify(payload,null,1)), branch:c.branch}; if(remoteSha) body.sha = remoteSha;
+        const w = await fetch(api(c), {method:'PUT', headers:Object.assign({'Content-Type':'application/json'}, hdr(c)), body:JSON.stringify(body)});
+        if(!w.ok) throw new Error('GitHub said '+w.status+why(w));
+        const j = await w.json(); syncStore({sha:j.content.sha});
+        say(`Saved to GitHub: ${MINE.length} stock${MINE.length===1?'':'s'} and ${qAll().length} Quality symbols, at ${new Date().toLocaleTimeString()}.`);
+      }catch(e){ say('Save failed: '+e.message); }
+    };
+    $('#s-load').onclick = async ()=>{
+      const c = read();
+      try{
+        say('Loading…');
+        const remote = await getRemote(c); if(!remote){ say('No file there yet. Press Save to GitHub first.'); return; }
+        const j = JSON.parse(unb64(remote.content));
+        if(!confirm(`Replace the ${MINE.length} stock${MINE.length===1?'':'s'} and ${qAll().length} Quality symbols on this screen with the copy saved ${String(j.saved||'').slice(0,16).replace('T',' ')} on GitHub?`)){ say('Not loaded.'); return; }
+        MINE = (j.mine||[]).filter(x=>x && typeof x.sym==='string'); saveMine();
+        const L = (j.quality && j.quality.lists) || {};
+        Q = {name:String((j.quality&&j.quality.name)||''), date:String((j.quality&&j.quality.date)||''), lists:{q1:parseSyms((L.q1||[]).join(' ')), q2:parseSyms((L.q2||[]).join(' ')), q3:parseSyms((L.q3||[]).join(' '))}}; saveQ();
+        syncStore({sha:remote.sha}); syncMsg = `Loaded ${MINE.length} stock${MINE.length===1?'':'s'} and ${qAll().length} Quality symbols.`; renderAll();
+      }catch(e){ say('Load failed: '+e.message); }
+    };
   }
 
   function watchTable(){
@@ -1035,9 +1104,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     <div class="card wide"><h2>Paste many</h2><p class="none" style="margin-top:0">One per line: <code>SYMBOL, quantity, average price</code>. Quantity and price are optional (a bare symbol goes to the watchlist).</p>
       <textarea id="m-bulk" rows="5" placeholder="INFY, 20, 1450.5&#10;SBIN, 100, 612&#10;TCS"></textarea><div style="margin-top:8px"><button class="btn" id="m-bulkgo">Add these</button></div></div>
     <div class="card wide"><h2>Backup and moving between devices</h2>
-      <p class="none" style="margin-top:0">${storeOk ? 'Your list is stored only in this browser on this device: it is never sent anywhere or written to the GitHub repo.' : '<b>Browser storage is blocked here</b>, so your list is kept only until this tab closes. Use Export to keep it.'} Clearing browser data erases it, and another browser or phone starts empty, so export a copy now and then and import it where you need it.</p>
+      <p class="none" style="margin-top:0">${storeOk ? 'Your list is stored in this browser on this device. It is sent to GitHub only if you press Save to GitHub below.' : '<b>Browser storage is blocked here</b>, so your list is kept only until this tab closes. Use Export to keep it.'} Clearing browser data erases it, and another browser or phone starts empty, so export a copy now and then and import it where you need it.</p>
       <button class="btn" id="m-export">Export JSON</button> <label class="btn" style="display:inline-block">Import JSON<input type="file" id="m-import" accept="application/json,.json" hidden></label> <button class="btn" id="m-clear">Clear all</button>
-      ${MINE.length?`<p class="none" style="margin-bottom:0">For phone alerts on exactly these stocks, set the repo variable <code>ALERT_SYMBOLS</code> to: <code>${esc(MINE.map(x=>x.sym).join(','))}</code></p>`:''}</div>`;
+      ${MINE.length?`<p class="none" style="margin-bottom:0">For phone alerts on exactly these stocks, set the repo variable <code>ALERT_SYMBOLS</code> to: <code>${esc(MINE.map(x=>x.sym).join(','))}</code></p>`:''}</div>` + syncCard();
   }
 
   const normSym = v => String(v||'').trim().toUpperCase().replace(/\.NS$/,'');
@@ -1052,7 +1121,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   }
 
   function renderMine(){
-    $('#meta').textContent = `My stocks · prices: ${hDate && hDate > D.asof ? 'latest completed hourly bar ('+HD.last_bar+' IST)' : 'daily close of '+D.asof} · stored in this browser only`;
+    $('#meta').textContent = `My stocks · prices: ${hDate && hDate > D.asof ? 'latest completed hourly bar ('+HD.last_bar+' IST)' : 'daily close of '+D.asof} · stored in this browser (Add / backup: save to GitHub)`;
     const body = $('#mine-body');
     body.innerHTML = sub==='overview' ? overview() : sub==='holdings' ? holdingsTable() : sub==='watchlist' ? watchTable() : sub==='quality' ? qualityPanel() : sub==='size' ? sizePanel() : manage();
     body.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{ editing=b.dataset.edit; mineMsg=''; sub='manage'; setHash(); renderAll(); window.scrollTo(0,0); });
@@ -1083,6 +1152,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       }catch(err){ mineMsg = 'That file could not be read: ' + err.message; } renderAll(); };
       r.readAsText(f);
     };
+    wireSync();
     $('#m-clear').onclick = ()=>{ if(MINE.length && confirm('Remove all '+MINE.length+' stocks from My stocks? Export first if you want a copy.')){ MINE=[]; saveMine(); mineMsg='Cleared.'; renderAll(); } };
   }
 
