@@ -123,6 +123,8 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin-top:8p
 tr.total td{font-weight:700;border-top:2px solid var(--line)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
 .kpi .big{font-size:22px}
+  .qgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:10px}
+  .qgrid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -157,7 +159,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
             <button data-f="Bearish">Bearish</button>
             <button data-f="Flags">Has flags</button>
             <button data-f="Mine">★ Mine</button>
-            <button data-f="Q" title="On your Quality list">✓ Quality</button>
+            <button data-f="QA" title="Tier A: passed both main queries">Quality A</button>
+            <button data-f="Q" title="Tier A or B">Quality A+B</button>
             <button data-f="R1" title="Regime 1: new money">1 Breakout</button>
             <button data-f="R2" title="Regime 2: manage holdings">2 Extended</button>
             <button data-f="R3" title="Regime 3: watchlist">3 Base</button>
@@ -193,7 +196,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>PE, Fwd PE, PB</b>: trailing and forward price/earnings and price/book from Yahoo. Refreshed about once a day. A blank means Yahoo has no figure (for example, negative earnings).</div>
         <div><b>Graham ₹ / gap %</b>: Graham number = √(22.5 × EPS × book value per share). Gap = Graham value vs the last close: +20 means the price is 20% below it. Blank when EPS or book value is not positive. It was designed for ordinary industrial companies, so read it loosely for banks and financials.</div>
         <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
-        <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality ✓</b> marks stocks on your Quality list (My stocks → Quality list), the symbols that passed your own Screener / Dhan fundamental filter.</div>
+        <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality</b> shows your tier from the Screener lists (My stocks → Quality list): <b>A</b> passed both main queries, <b>B</b> passed one (or the financials query).</div>
         <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. In Regime 2, ⚠ counts the warning signs: 1 mild, 2 moderate, 3 or more strong. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
@@ -506,7 +509,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['label','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
     ['strength','Strength',strenCell,'c','Strength 0-100: 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA, each ranked across all 100 stocks, averaged and re-ranked. 80+ = BUY. Hover a number for the definition'],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
-    ['q','Quality',s=>s.q?'<span class="up" title="On your Quality list">✓</span>':'','c','✓ = on your Quality list (My stocks → Quality list)'],
+    ['q','Quality',s=>qBadge(s),'c','Quality tier from your Screener lists (My stocks → Quality list). A = passed both main queries, B = passed one (or the financials query)'],
     ['rg','Regime',rgCell,'c',RG_TIP],
     [null,'SL rule',slCell,'','Suggested stop rule for the regime. Hover for the full rule; Position size pre-selects the matching stop'],
     [null,'Regime why',s=>`<span class="none">${esc(s.rg_why||'')}</span>`,'','The condition(s) that put the stock in this regime, or why it is in none'],
@@ -543,7 +546,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function renderTable(){
     const S = D.universes[tab].stocks;
     let rows = S.filter(s =>
-      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='Q' ? !!s.q : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
+      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='Q' ? !!s.q : filter==='QA' ? s.q===2 : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
       s.symbol.toLowerCase().includes(query));
     sortRows(rows, SORTS.d.lv);
     $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>sortHead(SORTS.d,c)).join('')+'</tr></thead><tbody>'+
@@ -831,65 +834,80 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <p class="note">P&L is shown only for rows with an average buy price, and totals use those rows only. "Supertrend stop" is the daily supertrend line (a trailing-stop idea, not an order). Quantities and prices stay in this browser.</p>`;
   }
 
-  // ---------------------------------------------------------------- Quality list (symbols that passed your Screener / Dhan filter)
+  // ---------------------------------------------------------------- Quality list (symbols that passed your Screener / Dhan queries)
+  // Three lists: query 1 and query 2 (non-financials) and query 3 (financials). Tier A = on both 1 and 2. Tier B = on any one list.
   const QKEY = 'nifty_quality_v1';
+  const QN = [['q1','Query 1: Funda picks'], ['q2','Query 2: Funda picks-Large'], ['q3','Query 3: Financials']];
   function loadQ(){
-    try{ const j = JSON.parse(localStorage.getItem(QKEY)||'null'); if(j && Array.isArray(j.syms)) return {name:j.name||'', date:j.date||'', syms:j.syms}; }catch(e){}
-    return {name:'', date:'', syms:[]};
+    try{ const j = JSON.parse(localStorage.getItem(QKEY)||'null');
+      if(j && j.lists) return {name:j.name||'', date:j.date||'', lists:{q1:j.lists.q1||[], q2:j.lists.q2||[], q3:j.lists.q3||[]}};
+      if(j && Array.isArray(j.syms)) return {name:j.name||'', date:j.date||'', lists:{q1:j.syms, q2:[], q3:[]}};   // older single-list save
+    }catch(e){}
+    return {name:'', date:'', lists:{q1:[], q2:[], q3:[]}};
   }
-  let Q = loadQ(), QSET = new Set(Q.syms), qMsg = '', qLagOnly = true;
-  function applyQ(){ Object.values(LOOK).forEach(L=>[L.d, L.h].forEach(r=>{ if(r) r.q = QSET.has(r.symbol) ? 1 : null; })); }
-  function saveQ(){ QSET = new Set(Q.syms); try{ localStorage.setItem(QKEY, JSON.stringify({v:1, name:Q.name, date:Q.date, syms:Q.syms})); }catch(e){} applyQ(); }
+  let Q = loadQ(), QTIER = {}, qMsg = '', qLagOnly = true;
+  function tierOf(sym){
+    const on = QN.filter(x=>Q.lists[x[0]].includes(sym)).map(x=>x[0]);
+    if(!on.length) return null;
+    return {tier: (on.includes('q1') && on.includes('q2')) ? 'A' : 'B', on};
+  }
+  function qAll(){ const set = new Set(); QN.forEach(x=>Q.lists[x[0]].forEach(y=>set.add(y))); return [...set]; }
+  function applyQ(){
+    QTIER = {}; qAll().forEach(sym=>{ QTIER[sym] = tierOf(sym); });
+    Object.values(LOOK).forEach(L=>[L.d, L.h].forEach(r=>{ if(!r) return; const t = QTIER[r.symbol]; r.q = t ? (t.tier==='A'?2:1) : null; r.q_on = t ? t.on : null; }));
+  }
+  function saveQ(){ try{ localStorage.setItem(QKEY, JSON.stringify({v:2, name:Q.name, date:Q.date, lists:Q.lists})); }catch(e){} applyQ(); }
   function parseSyms(t){ const seen = new Set(), out = [];
     String(t||'').split(/[\s,;|]+/).map(normSym).filter(x=>/^[A-Z0-9&\-]{1,20}$/.test(x)).forEach(x=>{ if(!seen.has(x)){ seen.add(x); out.push(x); } });
     return out; }
+  const qBadge = s => s.q ? `<span class="badge ${s.q===2?'Bullish':'Neutral'}" title="On: ${esc((s.q_on||[]).map(k=>(QN.find(x=>x[0]===k)||[,k])[1]).join('; '))}">${s.q===2?'A':'B'}</span>` : '';
   function qualityPanel(){
-    const unknown = Q.syms.filter(x=>!LOOK[x]);
+    const all = qAll(), unknown = all.filter(x=>!LOOK[x]);
+    const nA = all.filter(x=>QTIER[x] && QTIER[x].tier==='A').length;
     const ageDays = Q.date ? Math.round((Date.now() - Date.parse(Q.date)) / 864e5) : null;
-    const status = Q.syms.length ? `${Q.syms.length} symbol${Q.syms.length===1?'':'s'}${Q.name?' · screen: '+esc(Q.name):''}${Q.date?' · '+esc(Q.date):''}` +
-      (ageDays!=null && ageDays>45 ? ` · <b style="color:var(--bear)">${ageDays} days old: re-run your screen</b>` : '') +
-      (unknown.length ? `<br>Not in Nifty 50 / Next 50, so no data here: ${esc(unknown.join(', '))}` : '') : 'No list saved yet.';
+    const status = all.length ? `${all.length} symbols in total · A (both main queries): ${nA} · B (one list): ${all.length-nA}${Q.name?' · '+esc(Q.name):''}${Q.date?' · '+esc(Q.date):''}` +
+      (ageDays!=null && ageDays>45 ? ` · <b style="color:var(--bear)">${ageDays} days old: re-run your screens</b>` : '') +
+      (unknown.length ? `<br>Not in Nifty 50 / Next 50, so no data here (${unknown.length}): ${esc(unknown.join(', '))}` : '') : 'No list saved yet.';
     let h = `<div class="card wide"><h2>Quality list</h2>
-      <p class="none" style="margin-top:0">Run your fundamental filter on Screener or Dhan, then paste the <b>NSE symbols</b> that passed (one per line or comma-separated). Screener shows company names by default: use its NSE code / Symbol column. The list stays in this browser; it never goes to GitHub. Below, the same stocks are shown weakest price first, so the laggards that passed your fundamental screen come out on top.</p>
-      <div class="form"><label>Screen name (to remember the rules)<input id="q-name" value="${esc(Q.name)}" placeholder="e.g. ROCE above 15, debt/equity below 0.5, profit growth positive"></label>
+      <p class="none" style="margin-top:0">Run your Screener queries and paste the <b>NSE symbols</b> from each result into its own box (one per line or comma-separated; use the NSE code column, not company names). <b>Tier A</b> = on both query 1 and query 2. <b>Tier B</b> = on any one list. The lists stay in this browser; they never go to GitHub. The table below shows them weakest price first.</p>
+      <div class="form"><label>Notes on the screens (so you can repeat them)<input id="q-name" value="${esc(Q.name)}" placeholder="e.g. Funda picks, 5y avg ROE/ROCE added"></label>
         <label>Screen date<input id="q-date" type="date" value="${esc(Q.date || new Date().toISOString().slice(0,10))}"></label></div>
-      <textarea id="q-text" rows="4" placeholder="HDFCBANK, TCS, INFY, ...">${esc(Q.syms.join(', '))}</textarea>
-      <div style="margin-top:8px"><button class="btn primary" id="q-save">Save list</button> <button class="btn" id="q-export">Export JSON</button>
+      <div class="qgrid">${QN.map(x=>`<label>${x[1]}<textarea id="q-${x[0]}" rows="5" placeholder="HEROMOTOCO, POLYCAB, ...">${esc(Q.lists[x[0]].join(', '))}</textarea></label>`).join('')}</div>
+      <div style="margin-top:8px"><button class="btn primary" id="q-save">Save lists</button> <button class="btn" id="q-export">Export JSON</button>
         <label class="btn" style="display:inline-block">Import JSON<input type="file" id="q-import" accept="application/json,.json" hidden></label> <button class="btn" id="q-clear">Clear</button></div>
       <div class="msg" id="q-msg">${esc(qMsg)}</div><p class="none" style="margin-bottom:0">${status}</p></div>`;
-    const rows = Q.syms.map(sym=>({sym, q: quote(sym)})).filter(o=>o.q);
-    rows.sort((a,b)=>(a.q.d.strength??999)-(b.q.d.strength??999) || a.sym.localeCompare(b.sym));
+    const rows = all.map(sym=>({sym, q: quote(sym), t: QTIER[sym]})).filter(o=>o.q);
+    rows.sort((a,b)=>(a.q.d.strength??999)-(b.q.d.strength??999) || (a.t.tier<b.t.tier?-1:a.t.tier>b.t.tier?1:0) || a.sym.localeCompare(b.sym));
     const shown = qLagOnly ? rows.filter(o=>{ const g = o.q.sig; return g==='WAIT' || g==='AVOID'; }) : rows;
     h += `<div class="card wide"><h2>Laggard quality: your screened stocks, weakest price first</h2>
       <div class="controls"><button id="q-lag" class="${qLagOnly?'on':''}">Laggards only (WAIT / AVOID)</button><button id="q-all" class="${qLagOnly?'':'on'}">All screened stocks</button> <button class="csv" data-t="qtbl">⬇ CSV</button>
       <span class="none">${shown.length} of ${rows.length} shown</span></div>`;
-    if(!shown.length){ h += `<span class="none">${Q.syms.length ? 'No stock on your list is a laggard right now.' : 'Save a list above to see it here.'}</span></div>`; return h; }
-    const head = ['Symbol','Close','Strength','Signal','Regime','Trend','From 52w high %','vs 200 DMA %','RSI','RSI wk','PE','Fwd PE','PB','Graham gap %','Sector','Events'];
-    const tr = o => { const d = o.q.d, sg = Object.assign({}, d, {signal:o.q.sig, why:o.q.why});
-      return `<tr><td>${starOf(o.sym)}<b>${esc(o.sym)}</b>${chartLink(o.sym)}</td><td>${fmt(o.q.px)}</td><td class="c">${strenCell(d)}</td><td class="c">${sigBadge(sg)}</td><td class="c">${rgCell(d)}</td>` +
+    if(!shown.length){ h += `<span class="none">${all.length ? 'No stock on your lists is a laggard right now.' : 'Save your lists above to see them here.'}</span></div>`; return h; }
+    const head = ['Symbol','Tier','Close','Strength','Signal','Regime','Trend','From 52w high %','vs 200 DMA %','RSI','RSI wk','PE','Fwd PE','PB','Graham gap %','Sector','Events'];
+    const tr = o => { const d = o.q.d, sg = Object.assign({}, d, {signal:o.q.sig, why:o.q.why}), qd = Object.assign({}, d, {q:o.t.tier==='A'?2:1, q_on:o.t.on});
+      return `<tr><td>${starOf(o.sym)}<b>${esc(o.sym)}</b>${chartLink(o.sym)}</td><td class="c">${qBadge(qd)}</td><td>${fmt(o.q.px)}</td><td class="c">${strenCell(d)}</td><td class="c">${sigBadge(sg)}</td><td class="c">${rgCell(d)}</td>` +
       `<td class="c"><span class="badge ${d.label}">${d.label}</span></td><td>${fmt(d.from_hi52,1)}</td><td>${fmt(d.vs200,1)}</td><td>${fmt(d.rsi,1)}</td><td>${fmt(d.rsi_w,1)}</td>` +
       `<td>${fmt(d.pe,1)}</td><td>${fmt(d.fpe,1)}</td><td>${fmt(d.pb,2)}</td><td>${d.graham_gap==null?'–':`<span class="${sign(d.graham_gap)}">${d.graham_gap>0?'+':''}${fmt(d.graham_gap,0)}</span>`}</td><td>${sectorCell(d)}</td><td class="c">${eventCell(d)}</td></tr>`; };
-    h += `<div class="tablewrap"><table id="qtbl" style="min-width:1300px"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>
-      <p class="none" style="margin-bottom:0">A weak price on a company that passed your fundamental screen is a candidate, not a signal. Check why it is lagging (sector, one-off result, or a real problem) before acting.</p></div>`;
+    h += `<div class="tablewrap"><table id="qtbl" style="min-width:1350px"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>
+      <p class="none" style="margin-bottom:0">A weak price on a company that passed your fundamental screens is a candidate, not a signal. Check why it is lagging (sector, one-off result, or a real problem) before acting.</p></div>`;
     return h;
   }
   function wireQuality(){
     const msg = t => { qMsg = t; renderAll(); };
     $('#q-save').onclick = ()=>{
-      const syms = parseSyms($('#q-text').value);
-      Q = {name: $('#q-name').value.trim(), date: $('#q-date').value, syms}; saveQ();
-      const miss = syms.filter(x=>!LOOK[x]);
-      msg(`Saved ${syms.length} symbol${syms.length===1?'':'s'}.` + (miss.length ? ` ${miss.length} not in Nifty 50 / Next 50.` : ''));
+      Q = {name: $('#q-name').value.trim(), date: $('#q-date').value, lists:{q1:parseSyms($('#q-q1').value), q2:parseSyms($('#q-q2').value), q3:parseSyms($('#q-q3').value)}}; saveQ();
+      const all = qAll(), miss = all.filter(x=>!LOOK[x]);
+      msg(`Saved ${all.length} symbol${all.length===1?'':'s'}.` + (miss.length ? ` ${miss.length} not in Nifty 50 / Next 50.` : ''));
     };
-    $('#q-clear').onclick = ()=>{ if(confirm('Clear the Quality list?')){ Q = {name:'', date:'', syms:[]}; saveQ(); msg('Cleared.'); } };
+    $('#q-clear').onclick = ()=>{ if(confirm('Clear the Quality lists?')){ Q = {name:'', date:'', lists:{q1:[],q2:[],q3:[]}}; saveQ(); msg('Cleared.'); } };
     $('#q-export').onclick = ()=>{
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({v:1, name:Q.name, date:Q.date, syms:Q.syms},null,1)],{type:'application/json'}));
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({v:2, name:Q.name, date:Q.date, lists:Q.lists},null,1)],{type:'application/json'}));
       a.download = 'nifty-quality-list.json'; a.click();
     };
     $('#q-import').onchange = ev=>{
       const f = ev.target.files[0]; if(!f) return; const r = new FileReader();
-      r.onload = ()=>{ try{ const j = JSON.parse(r.result); if(!Array.isArray(j.syms)) throw 0;
-        Q = {name: String(j.name||''), date: String(j.date||''), syms: parseSyms(j.syms.join(' '))}; saveQ(); msg(`Imported ${Q.syms.length} symbols.`);
+      r.onload = ()=>{ try{ const j = JSON.parse(r.result), L = j.lists || (Array.isArray(j.syms) ? {q1:j.syms} : null); if(!L) throw 0;
+        Q = {name: String(j.name||''), date: String(j.date||''), lists:{q1:parseSyms((L.q1||[]).join(' ')), q2:parseSyms((L.q2||[]).join(' ')), q3:parseSyms((L.q3||[]).join(' '))}}; saveQ(); msg(`Imported ${qAll().length} symbols.`);
       }catch(e){ msg('That file is not a Quality list export.'); } };
       r.readAsText(f);
     };
