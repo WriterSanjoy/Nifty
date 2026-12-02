@@ -1,0 +1,167 @@
+{
+ "v": 1,
+ "saved": "2026-12-02T11:44:46.786Z",
+ "mine": [
+  {
+   "sym": "MUTHOOTFIN",
+   "qty": 89,
+   "avg": 2640.45,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 2609.5
+  },
+  {
+   "sym": "PFC",
+   "qty": 143,
+   "avg": 346,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 327.8
+  },
+  {
+   "sym": "HDFCBANK",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 857.25
+  },
+  {
+   "sym": "ITC",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 304.7
+  },
+  {
+   "sym": "LT",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 4108.5
+  },
+  {
+   "sym": "M&M",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 3450
+  },
+  {
+   "sym": "SBIN",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 1123.9
+  },
+  {
+   "sym": "INFY",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 1151.3
+  },
+  {
+   "sym": "VBL",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 424.9
+  },
+  {
+   "sym": "SUNPHARMA",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 1899.9
+  },
+  {
+   "sym": "TCS",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 2572.5
+  },
+  {
+   "sym": "VEDL",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-11-28",
+   "added_px": 245.31
+  },
+  {
+   "sym": "SHRIRAMFIN",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-12-01",
+   "added_px": 918.9
+  },
+  {
+   "sym": "UNIONBANK",
+   "qty": 0,
+   "avg": null,
+   "note": "",
+   "added": "2026-12-02",
+   "added_px": 210.63
+  }
+ ],
+ "quality": {
+  "name": "",
+  "date": "2026-12-02",
+  "lists": {
+   "q1": [
+    "ACE",
+    "APLAPOLLO",
+    "HEROMOTOCO",
+    "HEXT",
+    "HINDCOPPER",
+    "POLYCAB",
+    "SHRIPISTON"
+   ],
+   "q2": [
+    "ANTHEM",
+    "COFORGE",
+    "DIVISLAB",
+    "LALPATHLAB",
+    "EMCURE",
+    "GVT&D",
+    "HEROMOTOCO",
+    "HINDCOPPER",
+    "POWERINDIA",
+    "MCX",
+    "NAVINFLUOR",
+    "NESTLEIND",
+    "POLYCAB",
+    "SCHAEFFLER",
+    "SUNPHARMA",
+    "TRENT",
+    "UNOMINDA",
+    "VBL",
+    "WELCORP"
+   ],
+   "q3": [
+    "NMDC",
+    "MAHABANK",
+    "CANBK",
+    "ICICIBANK",
+    "IREDA",
+    "KARURVYSYA",
+    "MUTHOOTFIN",
+    "PFC",
+    "REC",
+    "SBIN",
+    "SHRIRAMFIN"
+   ]
+  }
+ }
+}
