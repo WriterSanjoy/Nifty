@@ -5,7 +5,7 @@ Exit Levels:
 	• ❌Stop-Loss: Above 26,100
 
 📌Buy 25600 PE + Sell 25100 PE
-🟢Daily red reversal candle or closes below 25,730
+🟢
 Exit Levels:
 	• ➡️Profit Zone: 25,100 – 25,200 (rising 20-day EMA).
 	• ❌Stop-Loss: Above 26,100
