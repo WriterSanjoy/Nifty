@@ -878,33 +878,49 @@ def decide(d, hr=None):
     return decide_signal(d, hr) if SIGNAL_MODEL == "legacy" else decide_strength(d, hr)
 
 
+REGIME_VS200_MAX = 40          # % above the 200 DMA that counts as stretched (Regime 2)
 REGIMES = {1: ("Breakout", "New money", "2 x ATR below entry; switch to the Chandelier trail once up 1-2 ATR", "atr"),
            2: ("Extended", "Manage holdings", "10-day low or 2 x ATR; smaller position, consider partial profits", "low10"),
            3: ("Base / pullback", "Watchlist", "20-day low or 50 DMA, whichever is closer; wait for a breakout before buying", "low20")}
 
 
 def regime_of(r):
-    """Group a stock into one of three regimes (checked in this order, first match wins), or None.
+    """Returns (regime, why). Regime is 1, 2, 3 or None; checked in this order: 2, 1, 3 (first match wins).
     2 Extended: BUY/HOLD with a warning sign.  1 Breakout: BUY, at highs, trending, volume, strong RS, few warnings.
-    3 Base / pullback: not Bearish and not AVOID, and either not trending, Neutral, or a dip inside an uptrend."""
+    3 Base / pullback: not Bearish and not AVOID, and either not trending, Neutral, or a dip inside an uptrend.
+    why lists the condition(s) that put the stock there, so the thresholds can be tuned."""
     sig, lab = r.get("signal"), r.get("label")
     g = lambda k, d=None: r.get(k) if r.get(k) is not None else d
-    bear_div = (g("rsi_div", 0) < 0) or (g("mfi_div", 0) < 0)
-    if sig in ("BUY", "HOLD") and (bear_div or g("exh", 0) >= 2 or g("vs200", 0) > 30 or g("rsi", 0) >= 70):
-        return 2
+    if sig in ("BUY", "HOLD"):
+        w = []
+        if g("rsi_div", 0) < 0: w.append("bear RSI div")
+        if g("mfi_div", 0) < 0: w.append("bear MFI div")
+        if g("exh", 0) >= 2: w.append(f"Exh {g('exh')}")
+        if g("vs200", 0) > REGIME_VS200_MAX: w.append(f"{g('vs200'):.0f}% above 200 DMA")
+        if g("rsi", 0) >= 70: w.append(f"RSI {g('rsi'):.0f}")
+        if w:
+            return 2, ", ".join(w)
     if (sig == "BUY" and (g("breakout", 0) > 0 or g("from_hi52", -99) >= -3) and g("exh", 0) <= 1 and g("adx", 0) >= 25
             and g("vol_ratio", 0) >= 1.0 and g("rs_rank", 0) >= 80):
-        return 1
+        return 1, ("20-day breakout" if g("breakout", 0) > 0 else f"{g('from_hi52'):.1f}% from 52w high") + f", ADX {g('adx'):.0f}, RS {g('rs_rank')}"
     if lab != "Bearish" and sig != "AVOID" and sig is not None:
         dip = (-20 <= g("from_hi52", 0) <= -3 and 40 <= g("rsi", 0) <= 60 and g("sma50") is not None and r["close"] > g("sma50"))
-        if g("adx", 99) < 25 or lab == "Neutral" or dip:
-            return 3
-    return None
+        why = []
+        if g("adx", 99) < 25: why.append(f"ADX {g('adx'):.0f}")
+        if lab == "Neutral": why.append("Trend Neutral")
+        if dip: why.append(f"{g('from_hi52'):.0f}% dip, RSI {g('rsi'):.0f}")
+        if why:
+            return 3, ", ".join(why)
+    if sig in ("BUY", "HOLD") and lab == "Bearish":
+        return None, "daily Trend is Bearish"
+    if sig in ("BUY", "HOLD"):
+        return None, "BUY/HOLD but not a breakout (check ADX, volume, RS rank)"
+    return None, None
 
 
 def apply_regimes(r):
-    n = regime_of(r)
-    r["rg"] = n
+    n, why = regime_of(r)
+    r["rg"], r["rg_why"] = n, why
     r["rg_name"], r["rg_use"], r["rg_sl"], r["rg_m"] = REGIMES[n] if n else (None, None, None, None)
 
 
@@ -937,7 +953,7 @@ def build_hourly(uni, universes):
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             apply_regimes(r)
-            for k in ("rg", "rg_name", "rg_use", "rg_sl", "rg_m"):
+            for k in ("rg", "rg_why", "rg_name", "rg_use", "rg_sl", "rg_m"):
                 hr[k] = r[k]
             out["stocks"].append(hr)
     out["m15"] = None

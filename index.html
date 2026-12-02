@@ -192,7 +192,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>PE, Fwd PE, PB</b>: trailing and forward price/earnings and price/book from Yahoo. Refreshed about once a day. A blank means Yahoo has no figure (for example, negative earnings).</div>
         <div><b>Graham ₹ / gap %</b>: Graham number = √(22.5 × EPS × book value per share). Gap = Graham value vs the last close: +20 means the price is 20% below it. Blank when EPS or book value is not positive. It was designed for ordinary industrial companies, so read it loosely for banks and financials.</div>
         <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
-        <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 30% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
+        <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
     </div>
@@ -249,8 +249,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   // Regime (from build_data.py): 1 Breakout = new money, 2 Extended = manage holdings, 3 Base / pullback = watchlist
   const RG_CLS = {1:'Bullish', 2:'Bearish', 3:'Neutral'};
   const RG_SHORT = {1:'2×ATR, then Chandelier trail', 2:'10-day low or 2×ATR, smaller size', 3:'20-day low or 50 DMA'};
-  const RG_TIP = 'Regime, checked in this order: 2 Extended (BUY/HOLD with a bear divergence, 2+ exhaustion flags, more than 30% above the 200 DMA or RSI 70+), then 1 Breakout (BUY, at a 20-day breakout or within 3% of the 52-week high, Exh 0-1, ADX 25+, volume at least average, RS rank 80+), then 3 Base / pullback (not Bearish, not AVOID, and ADX under 25, Neutral, or a 3-20% dip with RSI 40-60 above the 50 DMA). Blank = none of these';
-  const rgCell = s => s.rg ? `<span class="badge ${RG_CLS[s.rg]}" title="${esc(s.rg_use||'')}">${s.rg} ${esc(s.rg_name)}</span>` : '<span class="none">–</span>';
+  const RG_TIP = 'Regime, checked in this order: 2 Extended (BUY/HOLD with a bear divergence, 2+ exhaustion flags, more than 40% above the 200 DMA or RSI 70+), then 1 Breakout (BUY, at a 20-day breakout or within 3% of the 52-week high, Exh 0-1, ADX 25+, volume at least average, RS rank 80+), then 3 Base / pullback (not Bearish, not AVOID, and ADX under 25, Neutral, or a 3-20% dip with RSI 40-60 above the 50 DMA). Blank = none of these';
+  const rgCell = s => s.rg ? `<span class="badge ${RG_CLS[s.rg]}" title="${esc((s.rg_use||'')+' · '+(s.rg_why||''))}">${s.rg} ${esc(s.rg_name)}</span>` : `<span class="none" title="${esc(s.rg_why||'')}">–</span>`;
   const slCell = s => s.rg ? `<span title="${esc(s.rg_sl||'')}">${esc(RG_SHORT[s.rg])}</span>` : '<span class="none">–</span>';
   // stop method to pre-select in Position size for a stock's regime (regime 3: the closer of the 20-day low and 50 DMA, below price)
   function rgMethod(d){
@@ -505,6 +505,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
     ['rg','Regime',rgCell,'c',RG_TIP],
     [null,'SL rule',slCell,'','Suggested stop rule for the regime. Hover for the full rule; Position size pre-selects the matching stop'],
+    [null,'Regime why',s=>`<span class="none">${esc(s.rg_why||'')}</span>`,'','The condition(s) that put the stock in this regime, or why it is in none'],
     ['score','Score',s=>fmt(s.score),'','Overall score = 50% T + 30% M + 20% V'],
     ['trend','T',s=>fmt(s.trend,1),'','Trend: DMAs, supertrend, ADX'],
     ['mom','M',s=>fmt(s.mom,1),'','Momentum: RSI and MFI'],
