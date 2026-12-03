@@ -95,3 +95,7 @@ t,symbol,universe,from,to,label,px,why
 2026-12-03 09:53,NTPC,nifty50,AVOID,WAIT,Neutral,325.0,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-03 09:53,GRASIM,nifty50,WAIT,HOLD,Neutral,3112.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
 2026-12-03 09:53,BHARTIARTL,nifty50,WAIT,HOLD,Bullish,2050.0,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Early warning."
+2026-12-03 14:21,ADANIPOWER,next50,WAIT,HOLD,Neutral,196.09,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-03 14:21,SIEMENS,next50,WAIT,HOLD,Bullish,3745.0,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-03 14:21,BHARTIARTL,nifty50,HOLD,WAIT,Neutral,2039.2,"Strength 55/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-03 14:21,GRASIM,nifty50,HOLD,WAIT,Bullish,3047.6,"Strength 55/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
