@@ -6,9 +6,11 @@ Instead of forcing a low-reward short into support, shift your approach to one o
 Strategy Option	Exact Setup & Levels	Risk vs. Reward	Why It Makes Sense Now
 1. Flip to a Bullish Bounce Trade at 25,343 (Highest Probability)	
 Wait for Nifty to dip into 25,300 – 25,350 (your teal candle-low line + rising 20-day EMA at 25,250) and print a 15-min or 1-hr bullish reversal candle. Enter a Bull Call Spread (BUY 25,400 CE + SELL 25,800 CE, 29-Dec) targeting 25,750 – 25,850.	
-Risk: ~120 pts (SL below 25,220)
+Risk: ~120 pts (SL below 25,220) 
 Reward: ~400+ pts
-R:R = ~1 : 3.3	Instead of fighting the primary uptrend (Daily ADX 44.53) for the last 130 points down, you join the trend at major structural support (25,343) for the next leg back up.
+R:R = ~1 : 3.3	
+Instead of fighting the primary uptrend (Daily ADX 44.53) for the last 130 points down, you join the trend at major structural support (25,343) for the next leg back up.
+
 2. Only Short on a Bounce to 25,720 – 25,760	Do not short at 25,480. Only enter a Bear Put Spread (BUY 25,700 PE + SELL 25,350 PE) if Nifty bounces back up into 25,720 – 25,760 and rejects there.	Risk: ~80–100 pts (SL above 25,830)
 Reward: ~370 pts (to 25,350)
 R:R = ~1 : 3.7	Entering higher up compresses your stop-loss to ~80 points while expanding your target back to ~370 points.
