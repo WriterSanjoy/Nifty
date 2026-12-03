@@ -1,3 +1,5 @@
+
+
 ❌📌Buy 25700 PE + Sell 25000 PE
 🟢Daily red reversal candle or closes below 25,730
 Exit Levels:
