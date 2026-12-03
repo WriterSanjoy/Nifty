@@ -18,7 +18,8 @@ Reward: ~370 pts (to 25,350)
 R:R = ~1 : 3.7	
 Entering higher up compresses your stop-loss to ~80 points while expanding your target back to ~370 points.
 
-3. Skip the Rest of This Pullback Completely	Stay flat and preserve your capital until Nifty either reaches 25,343 (for a long setup) or breaks decisively below 25,200 (under the 20-day EMA).	Zero Risk	You already banked profits on your intraday long bounce off 25,500 today—you don't need to force a second trade when the remaining move is only 130 points.
+3. Skip the Rest of This Pullback Completely	
+Stay flat and preserve your capital until Nifty either reaches 25,343 (for a long setup) or breaks decisively below 25,200 (under the 20-day EMA).	Zero Risk	You already banked profits on your intraday long bounce off 25,500 today—you don't need to force a second trade when the remaining move is only 130 points.
 
 
 ❌📌Buy 25700 PE + Sell 25000 PE
