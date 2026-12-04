@@ -159,6 +159,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
             <button data-f="Bearish">Bearish</button>
             <button data-f="Flags">Has flags</button>
             <button data-f="Mine">★ Mine</button>
+            <button data-f="ET" title="Early turn on a stock from your Quality list">Early turn</button>
             <button data-f="QA" title="Tier A: passed both main queries">Quality A</button>
             <button data-f="Q" title="Tier A or B">Quality A+B</button>
             <button data-f="R1" title="Regime 1: new money">1 Breakout</button>
@@ -196,6 +197,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>PE, Fwd PE, PB</b>: trailing and forward price/earnings and price/book from Yahoo. Refreshed about once a day. A blank means Yahoo has no figure (for example, negative earnings).</div>
         <div><b>Graham ₹ / gap %</b>: Graham number = √(22.5 × EPS × book value per share). Gap = Graham value vs the last close: +20 means the price is 20% below it. Blank when EPS or book value is not positive. It was designed for ordinary industrial companies, so read it loosely for banks and financials.</div>
         <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
+        <div><b>Δ Str / Early turn</b>: <b>Δ Str</b> is the change in Strength over 20 sessions (hover for 10): a stock climbing out of AVOID or WAIT. <b>Early turn</b> = Signal not BUY yet, 20/50 crossed up within 15 sessions, price above the 50 DMA and weekly RSI 50 or more; <b>Turn ✓</b> means it is also on your Quality list. The button filters to those. It is a prompt to look closer (confirm with a breakout on volume and rising ADX), not a buy signal.</div>
         <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality</b> shows your tier from the Screener lists (My stocks → Quality list): <b>A</b> passed both main queries, <b>B</b> passed one (or the financials query).</div>
         <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. In Regime 2, ⚠ counts the warning signs: 1 mild, 2 moderate, 3 or more strong. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
@@ -264,6 +266,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const c = [['low20',d.low20],['sma50',d.sma50]].filter(x=>x[1]!=null && x[1]<d.close).sort((a,b)=>b[1]-a[1]);
     return c.length ? c[0][0] : 'low20';
   }
+  const dStr = s => s.str_d20==null ? '<span class="none">–</span>' : `<span class="${s.str_d20>0?'up':s.str_d20<0?'dn':''}" title="Strength now minus 20 sessions ago${s.str_d10==null?'':' (10 sessions: '+(s.str_d10>0?'+':'')+s.str_d10+')'}">${s.str_d20>0?'+':''}${s.str_d20}</span>`;
+  const DSTR_TIP = 'Change in Strength over the last 20 sessions (hover for 10). A stock climbing out of AVOID or WAIT shows a large positive number before it reaches BUY';
+  const turnCell = s => s.et===2 ? `<span class="badge Bullish" title="${esc(s.turn_why||'')}. On your Quality list, so this is an Early turn candidate">Turn ✓</span>` : s.et===1 ? `<span class="none" title="${esc(s.turn_why||'')}. Not on your Quality list">turn</span>` : '';
+  const TURN_TIP = 'Early turn: Signal not BUY yet, 20/50 crossed up within 15 sessions, price above the 50 DMA, weekly RSI 50 or more. "Turn ✓" also needs the stock to be on your Quality list (A or B)';
   function sortCmp(k, a, b){
     if(k==='sig_rank') return sigRank(a)-sigRank(b);
     if(k==='rg') return ((a.rg||0)-(b.rg||0)) || ((b.rg_n||0)-(a.rg_n||0));          // within a regime, more warnings first
@@ -508,7 +514,9 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['chg1d','1d %',s=>`<span class="${sign(s.chg1d)}">${s.chg1d>0?'+':''}${fmt(s.chg1d)}</span>`,'',''],
     ['label','Trend',s=>`<span class="badge ${s.label}">${s.label}</span>`,'c','Label from the score: ≥ +0.35 Bullish, ≤ −0.35 Bearish'],
     ['strength','Strength',strenCell,'c','Strength 0-100: 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA, each ranked across all 100 stocks, averaged and re-ranked. 80+ = BUY. Hover a number for the definition'],
+    ['str_d20','Δ Str',dStr,'c',DSTR_TIP],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
+    ['et','Early turn',turnCell,'c',TURN_TIP],
     ['q','Quality',s=>qBadge(s),'c','Quality tier from your Screener lists (My stocks → Quality list). A = passed both main queries, B = passed one (or the financials query)'],
     ['rg','Regime',rgCell,'c',RG_TIP],
     [null,'SL rule',slCell,'','Suggested stop rule for the regime. Hover for the full rule; Position size pre-selects the matching stop'],
@@ -546,7 +554,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function renderTable(){
     const S = D.universes[tab].stocks;
     let rows = S.filter(s =>
-      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='Q' ? !!s.q : filter==='QA' ? s.q===2 : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
+      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='ET' ? s.et===2 : filter==='Q' ? !!s.q : filter==='QA' ? s.q===2 : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
       s.symbol.toLowerCase().includes(query));
     sortRows(rows, SORTS.d.lv);
     $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>sortHead(SORTS.d,c)).join('')+'</tr></thead><tbody>'+
@@ -658,6 +666,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['symbol','Symbol',s=>`${starOf(s.symbol)}<b>${s.symbol}</b>${chartLink(s.symbol)}`,'',''],
     ['universe','Index',s=>`<span class="none">${esc(uniName(s.universe))}</span>`,'',''],
     ['strength','Strength',strenCell,'c','Strength 0-100 from the daily slow-momentum rank across all 100 stocks. 80+ = BUY'],
+    ['str_d20','Δ Str',dStr,'c',DSTR_TIP],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. The hourly setup is shown as a timing note only'],
     ['rg','Regime',rgCell,'c',RG_TIP],
     [null,'SL rule',slCell,'','Suggested stop rule for the regime'],
@@ -854,7 +863,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function qAll(){ const set = new Set(); QN.forEach(x=>Q.lists[x[0]].forEach(y=>set.add(y))); return [...set]; }
   function applyQ(){
     QTIER = {}; qAll().forEach(sym=>{ QTIER[sym] = tierOf(sym); });
-    Object.values(LOOK).forEach(L=>[L.d, L.h].forEach(r=>{ if(!r) return; const t = QTIER[r.symbol]; r.q = t ? (t.tier==='A'?2:1) : null; r.q_on = t ? t.on : null; }));
+    Object.values(LOOK).forEach(L=>[L.d, L.h].forEach(r=>{ if(!r) return; const t = QTIER[r.symbol]; r.q = t ? (t.tier==='A'?2:1) : null; r.q_on = t ? t.on : null; r.et = r.turn ? (r.q ? 2 : 1) : null; }));
   }
   function saveQ(){ try{ localStorage.setItem(QKEY, JSON.stringify({v:2, name:Q.name, date:Q.date, lists:Q.lists})); }catch(e){} applyQ(); }
   function parseSyms(t){ const seen = new Set(), out = [];
@@ -883,12 +892,12 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <div class="controls"><button id="q-lag" class="${qLagOnly?'on':''}">Laggards only (WAIT / AVOID)</button><button id="q-all" class="${qLagOnly?'':'on'}">All screened stocks</button> <button class="csv" data-t="qtbl">⬇ CSV</button>
       <span class="none">${shown.length} of ${rows.length} shown</span></div>`;
     if(!shown.length){ h += `<span class="none">${all.length ? 'No stock on your lists is a laggard right now.' : 'Save your lists above to see them here.'}</span></div>`; return h; }
-    const head = ['Symbol','Tier','Close','Strength','Signal','Regime','Trend','From 52w high %','vs 200 DMA %','RSI','RSI wk','PE','Fwd PE','PB','Graham gap %','Sector','Events'];
+    const head = ['Symbol','Tier','Close','Strength','Δ Str','Early turn','Signal','Regime','Trend','From 52w high %','vs 200 DMA %','RSI','RSI wk','PE','Fwd PE','PB','Graham gap %','Sector','Events'];
     const tr = o => { const d = o.q.d, sg = Object.assign({}, d, {signal:o.q.sig, why:o.q.why}), qd = Object.assign({}, d, {q:o.t.tier==='A'?2:1, q_on:o.t.on});
-      return `<tr><td>${starOf(o.sym)}<b>${esc(o.sym)}</b>${chartLink(o.sym)}</td><td class="c">${qBadge(qd)}</td><td>${fmt(o.q.px)}</td><td class="c">${strenCell(d)}</td><td class="c">${sigBadge(sg)}</td><td class="c">${rgCell(d)}</td>` +
+      return `<tr><td>${starOf(o.sym)}<b>${esc(o.sym)}</b>${chartLink(o.sym)}</td><td class="c">${qBadge(qd)}</td><td>${fmt(o.q.px)}</td><td class="c">${strenCell(d)}</td><td class="c">${dStr(d)}</td><td class="c">${turnCell(Object.assign({}, d, {et:d.turn?2:null}))}</td><td class="c">${sigBadge(sg)}</td><td class="c">${rgCell(d)}</td>` +
       `<td class="c"><span class="badge ${d.label}">${d.label}</span></td><td>${fmt(d.from_hi52,1)}</td><td>${fmt(d.vs200,1)}</td><td>${fmt(d.rsi,1)}</td><td>${fmt(d.rsi_w,1)}</td>` +
       `<td>${fmt(d.pe,1)}</td><td>${fmt(d.fpe,1)}</td><td>${fmt(d.pb,2)}</td><td>${d.graham_gap==null?'–':`<span class="${sign(d.graham_gap)}">${d.graham_gap>0?'+':''}${fmt(d.graham_gap,0)}</span>`}</td><td>${sectorCell(d)}</td><td class="c">${eventCell(d)}</td></tr>`; };
-    h += `<div class="tablewrap"><table id="qtbl" style="min-width:1350px"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>
+    h += `<div class="tablewrap"><table id="qtbl" style="min-width:1450px"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${shown.map(tr).join('')}</tbody></table></div>
       <p class="none" style="margin-bottom:0">A weak price on a company that passed your fundamental screens is a candidate, not a signal. Check why it is lagging (sector, one-off result, or a real problem) before acting.</p></div>`;
     return h;
   }

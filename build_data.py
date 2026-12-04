@@ -321,9 +321,20 @@ def analyze(df, vol=None, bench=None):
     fx_lo52 = float(close / lo52 - 1) if len(c) >= 120 else None                     # height above the 52-week low
     fx_vs200 = float(close / last(sma_s) - 1) if last(sma_s) == last(sma_s) else None
 
+    def fx_at(k):
+        """The same four Strength inputs as they stood k sessions ago (for the Strength change columns)."""
+        cc, ll = c.iloc[:-k], l.iloc[:-k]
+        n = len(cc)
+        sv = sma_s.iloc[-1 - k] if len(sma_s) > k else float("nan")
+        return [float(cc.iloc[-22] / cc.iloc[-253] - 1) if n >= 253 else None,
+                float(cc.iloc[-1] / cc.iloc[-127] - 1) if n >= 127 else None,
+                float(cc.iloc[-1] / ll.tail(252).min() - 1) if n >= 120 else None,
+                float(cc.iloc[-1] / sv - 1) if sv == sv else None]
+    fx_hist = {str(k): fx_at(k) for k in STRENGTH_LOOKBACKS}
+
     r = lambda x, d=2: None if x != x else round(float(x), d)
     return {
-        "fx_mom": fx_mom, "fx_ret126": fx_ret126, "fx_lo52": fx_lo52, "fx_vs200": fx_vs200,
+        "fx_mom": fx_mom, "fx_ret126": fx_ret126, "fx_lo52": fx_lo52, "fx_vs200": fx_vs200, "fx_hist": fx_hist,
         "close": r(close), "chg1d": r((close / last(c.shift(1)) - 1) * 100),
         "label": label, "score": r(score, 2),
         "trend": r(trend), "mom": r(mom), "volscore": r(vscore),
@@ -848,6 +859,7 @@ def decide_signal(d, hr):
 #   (see the Backtest section of the guide) and stays available as SIGNAL_MODEL = "legacy".
 SIGNAL_MODEL = "strength"        # "strength" (default) or "legacy" (the earlier exhaustion + hourly rules)
 STRENGTH_COLS = ["fx_mom", "fx_ret126", "fx_lo52", "fx_vs200"]
+STRENGTH_LOOKBACKS = (10, 20)     # sessions back for the Strength change columns
 STRENGTH_MIN_STOCKS = 20         # a factor is ranked only if at least this many stocks have it
 
 
@@ -861,6 +873,17 @@ def assign_strength(universes):
     comp = comp.rank(pct=True).where(comp.notna())
     for r, v in zip(rows, comp):
         r["strength"] = None if v != v else int(math.floor(v * 100 + 1e-9))
+    # the same ranking as it stood 10 and 20 sessions ago, so the change in Strength can be shown
+    for k in STRENGTH_LOOKBACKS:
+        dk = pd.DataFrame([dict(zip(STRENGTH_COLS, (r.get("fx_hist") or {}).get(str(k)) or [None] * 4)) for r in rows], dtype=float)
+        rk = pd.DataFrame({c: (dk[c].rank(pct=True) if dk[c].notna().sum() >= STRENGTH_MIN_STOCKS else np.nan) for c in STRENGTH_COLS})
+        ck = rk.mean(axis=1, skipna=False)
+        ck = ck.rank(pct=True).where(ck.notna())
+        for r, v in zip(rows, ck):
+            old = None if v != v else int(math.floor(v * 100 + 1e-9))
+            r[f"str_d{k}"] = (r["strength"] - old) if (old is not None and r.get("strength") is not None) else None
+    for r in rows:
+        r.pop("fx_hist", None)
 
 
 def decide_strength(d, hr=None):
@@ -923,7 +946,21 @@ def regime_of(r):
     return None, None, None
 
 
+def early_turn(r):
+    """Technical half of the Early turn tag (the Quality half is the user's own Screener list, checked in the page):
+    not yet a BUY, 20/50 crossed up within 15 sessions, price above the 50 DMA, weekly RSI at 50 or more."""
+    if r.get("signal") in (None, "BUY"):
+        return None
+    d, rw = r.get("ma_20_50_days"), r.get("rsi_w")
+    if r.get("ma_20_50") == 1 and d is not None and d <= 15 and rw is not None and rw >= 50 \
+            and r.get("sma50") is not None and r["close"] > r["sma50"]:
+        return f"20/50 up {d}d, weekly RSI {rw:.0f}, above the 50 DMA"
+    return None
+
+
 def apply_regimes(r):
+    r["turn_why"] = early_turn(r)
+    r["turn"] = 1 if r["turn_why"] else None
     n, why, k = regime_of(r)
     r["rg"], r["rg_why"], r["rg_n"] = n, why, k
     r["rg_name"], r["rg_use"], r["rg_sl"], r["rg_m"] = REGIMES[n] if n else (None, None, None, None)
@@ -958,7 +995,7 @@ def build_hourly(uni, universes):
             hr["signal"], hr["why"] = decide(r, hr)
             r["signal"], r["why"] = hr["signal"], hr["why"]       # daily tabs show it too
             apply_regimes(r)
-            for k in ("rg", "rg_why", "rg_n", "rg_name", "rg_use", "rg_sl", "rg_m"):
+            for k in ("turn", "turn_why", "str_d10", "str_d20", "rg", "rg_why", "rg_n", "rg_name", "rg_use", "rg_sl", "rg_m"):
                 hr[k] = r[k]
             out["stocks"].append(hr)
     out["m15"] = None
