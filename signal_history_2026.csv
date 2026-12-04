@@ -107,3 +107,12 @@ t,symbol,universe,from,to,label,px,why
 2026-12-03 17:56,ULTRACEMCO,nifty50,HOLD,WAIT,Neutral,12223.0,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-03 17:56,HDFCLIFE,nifty50,WAIT,AVOID,Bullish,574.5,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: Hourly weak.
 2026-12-03 17:56,MAXHEALTH,nifty50,WAIT,HOLD,Bullish,1106.0,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-04 19:36,PIDILITIND,next50,HOLD,WAIT,Neutral,1556.4,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-04 19:36,ENRIN,next50,HOLD,WAIT,Bullish,3359.8,"Strength 53/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-04 19:36,BANKBARODA,next50,WAIT,HOLD,Bullish,289.0,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-04 19:36,POWERGRID,nifty50,WAIT,AVOID,Neutral,261.55,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-04 19:36,BHARTIARTL,nifty50,WAIT,HOLD,Neutral,2049.0,"Strength 63/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-04 19:36,JSWSTEEL,nifty50,HOLD,WAIT,Bullish,1303.6,"Strength 56/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
+2026-12-04 19:36,MAXHEALTH,nifty50,HOLD,WAIT,Bullish,1087.8,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-04 19:36,TCS,nifty50,WAIT,HOLD,Bullish,2546.0,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-04 19:36,CIPLA,nifty50,WAIT,HOLD,Bullish,1470.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
