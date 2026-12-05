@@ -16,6 +16,23 @@ GOLD 🟢❌➡️
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 # My notes (Nifty dashboard)
 Open this from the 📝 My notes button on the dashboard. Newest entries at the top. 
 
