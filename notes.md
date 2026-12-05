@@ -1,3 +1,13 @@
+============================================================================================================
+Current Position
+============================================================================================================
+
+• Let it fire automatically if Nifty touches 25,350 while you are away from your screen.
+• Click Execute Instantly at any time if Nifty closes a 1-Hour or Daily candle above 25,830–25,850 (your stop-loss rule) or if you decide to book profits early.
+• Edit 25,350 lower (e.g., to 25,260) in two seconds if Nifty slices aggressively through 25,350 toward the rising 20-day EMA.
+
+============================================================================================================
+
 Three Better Ways to Play It From Here (With Proper 1 : 2+ Risk-to-Reward)
 
 Instead of forcing a low-reward short into support, shift your approach to one of these three setups:
