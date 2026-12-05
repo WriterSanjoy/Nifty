@@ -1,4 +1,3 @@
-
 Three Better Ways to Play It From Here (With Proper 1 : 2+ Risk-to-Reward)
 
 Instead of forcing a low-reward short into support, shift your approach to one of these three setups:
