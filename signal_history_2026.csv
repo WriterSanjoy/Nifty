@@ -147,3 +147,9 @@ t,symbol,universe,from,to,label,px,why
 2026-12-07 21:53,POWERGRID,nifty50,AVOID,WAIT,Neutral,264.5,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-07 21:53,JSWSTEEL,nifty50,WAIT,HOLD,Bullish,1344.0,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
 2026-12-07 21:53,CIPLA,nifty50,HOLD,WAIT,Bullish,1497.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-08 05:12,GODREJCP,next50,AVOID,WAIT,Neutral,924.0,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-08 05:12,PIDILITIND,next50,WAIT,HOLD,Neutral,1544.9,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-08 05:12,POWERGRID,nifty50,WAIT,AVOID,Neutral,264.5,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-08 05:12,JSWSTEEL,nifty50,HOLD,WAIT,Bullish,1344.0,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-08 05:12,HCLTECH,nifty50,HOLD,BUY,Bullish,1509.0,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Extended."
+2026-12-08 05:12,CIPLA,nifty50,WAIT,HOLD,Bullish,1497.0,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
