@@ -143,3 +143,7 @@ t,symbol,universe,from,to,label,px,why
 2026-12-07 12:36,MAXHEALTH,nifty50,HOLD,WAIT,Bullish,1069.1,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Pullback."
 2026-12-07 12:36,TCS,nifty50,WAIT,HOLD,Bullish,2644.5,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
 2026-12-07 12:36,CIPLA,nifty50,WAIT,HOLD,Bullish,1494.8,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-07 21:53,GODREJCP,next50,WAIT,AVOID,Neutral,924.0,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-07 21:53,POWERGRID,nifty50,AVOID,WAIT,Neutral,264.5,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-07 21:53,JSWSTEEL,nifty50,WAIT,HOLD,Bullish,1344.0,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-07 21:53,CIPLA,nifty50,HOLD,WAIT,Bullish,1497.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
