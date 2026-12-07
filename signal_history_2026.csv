@@ -133,3 +133,13 @@ t,symbol,universe,from,to,label,px,why
 2026-12-05 00:23,SIEMENS,next50,HOLD,WAIT,Bullish,3665.0,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: Early warning."
 2026-12-05 00:23,BAJAJHLDNG,next50,BUY,HOLD,Bullish,12015.0,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
 2026-12-05 00:23,BAJFINANCE,nifty50,BUY,HOLD,Bullish,1060.5,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-07 12:36,GODREJCP,next50,AVOID,WAIT,Neutral,926.4,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-07 12:36,PIDILITIND,next50,HOLD,WAIT,Neutral,1536.7,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-07 12:36,ENRIN,next50,HOLD,WAIT,Bullish,3295.6,"Strength 54/100: middle of the pack, no edge either way. Hourly timing: Early warning."
+2026-12-07 12:36,BANKBARODA,next50,WAIT,HOLD,Bullish,288.75,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-07 12:36,POWERGRID,nifty50,WAIT,AVOID,Neutral,263.85,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-07 12:36,BHARTIARTL,nifty50,WAIT,HOLD,Neutral,2030.1,"Strength 63/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-07 12:36,JSWSTEEL,nifty50,HOLD,WAIT,Bullish,1331.8,"Strength 56/100: middle of the pack, no edge either way. Hourly timing: Re-entry trigger."
+2026-12-07 12:36,MAXHEALTH,nifty50,HOLD,WAIT,Bullish,1069.1,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Pullback."
+2026-12-07 12:36,TCS,nifty50,WAIT,HOLD,Bullish,2644.5,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-07 12:36,CIPLA,nifty50,WAIT,HOLD,Bullish,1494.8,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
