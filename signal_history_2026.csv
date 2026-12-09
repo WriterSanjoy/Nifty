@@ -179,3 +179,13 @@ t,symbol,universe,from,to,label,px,why
 2026-12-09 03:21,NTPC,nifty50,AVOID,WAIT,Neutral,321.8,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-09 03:21,HCLTECH,nifty50,BUY,HOLD,Bullish,1554.0,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Extended."
 2026-12-09 03:21,CIPLA,nifty50,HOLD,WAIT,Bullish,1496.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-10 00:00,ADANIPOWER,next50,HOLD,WAIT,Bearish,186.15,"Strength 46/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-10 00:00,BPCL,next50,AVOID,WAIT,Neutral,296.5,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-10 00:00,VBL,next50,AVOID,WAIT,Bullish,432.9,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
+2026-12-10 00:00,TORNTPHARM,next50,BUY,HOLD,Bullish,4998.5,"Strength 75/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-10 00:00,NTPC,nifty50,WAIT,AVOID,Neutral,318.9,Strength 17/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-10 00:00,POWERGRID,nifty50,WAIT,AVOID,Neutral,267.4,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-10 00:00,ULTRACEMCO,nifty50,WAIT,HOLD,Neutral,12190.0,"Strength 68/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-10 00:00,BHARTIARTL,nifty50,HOLD,WAIT,Neutral,2014.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-10 00:00,HCLTECH,nifty50,HOLD,BUY,Bullish,1602.0,"Strength 83/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Extended."
+2026-12-10 00:00,CIPLA,nifty50,WAIT,HOLD,Bullish,1487.7,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
