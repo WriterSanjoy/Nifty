@@ -189,3 +189,11 @@ t,symbol,universe,from,to,label,px,why
 2026-12-10 00:00,BHARTIARTL,nifty50,HOLD,WAIT,Neutral,2014.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-10 00:00,HCLTECH,nifty50,HOLD,BUY,Bullish,1602.0,"Strength 83/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Extended."
 2026-12-10 00:00,CIPLA,nifty50,WAIT,HOLD,Bullish,1487.7,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-10 12:49,VBL,next50,WAIT,AVOID,Neutral,429.85,Strength 17/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-10 12:49,ABB,next50,BUY,HOLD,Bullish,7418.0,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Re-entry trigger."
+2026-12-10 12:49,TORNTPHARM,next50,HOLD,BUY,Bullish,5014.5,"Strength 82/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Re-entry trigger."
+2026-12-10 12:49,BHARTIARTL,nifty50,WAIT,HOLD,Neutral,2003.9,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-10 12:49,POWERGRID,nifty50,AVOID,WAIT,Neutral,265.5,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-10 12:49,INDIGO,nifty50,HOLD,BUY,Bullish,5662.0,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
+2026-12-10 12:49,APOLLOHOSP,nifty50,BUY,HOLD,Bullish,9335.0,"Strength 77/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-10 12:49,CIPLA,nifty50,HOLD,WAIT,Bullish,1495.5,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
