@@ -249,3 +249,12 @@ t,symbol,universe,from,to,label,px,why
 2026-12-15 12:59,DRREDDY,nifty50,HOLD,WAIT,Neutral,1372.1,"Strength 54/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-15 12:59,SUNPHARMA,nifty50,WAIT,HOLD,Bullish,2000.9,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Extended."
 2026-12-15 12:59,BAJFINANCE,nifty50,HOLD,BUY,Bullish,1092.3,"Strength 81/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
+2026-12-15 22:23,TMCV,next50,HOLD,WAIT,Bearish,410.25,"Strength 45/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-15 22:23,GAIL,next50,BUY,HOLD,Neutral,188.25,"Strength 75/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-15 22:23,HDFCAMC,next50,HOLD,WAIT,Bullish,2710.0,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-15 22:23,TORNTPHARM,next50,HOLD,BUY,Bullish,5120.0,"Strength 81/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
+2026-12-15 22:23,POWERGRID,nifty50,WAIT,AVOID,Neutral,261.8,Strength 17/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-15 22:23,BAJFINANCE,nifty50,BUY,HOLD,Neutral,1087.9,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-15 22:23,DRREDDY,nifty50,WAIT,HOLD,Bullish,1385.6,"Strength 64/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-15 22:23,BAJAJ-AUTO,nifty50,WAIT,HOLD,Bullish,10760.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-15 22:23,APOLLOHOSP,nifty50,HOLD,BUY,Bullish,9549.0,"Strength 84/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
