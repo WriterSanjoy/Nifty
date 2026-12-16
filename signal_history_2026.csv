@@ -289,3 +289,17 @@ t,symbol,universe,from,to,label,px,why
 2026-12-16 21:05,BAJFINANCE,nifty50,BUY,HOLD,Bullish,1078.8,"Strength 76/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
 2026-12-16 21:05,MAXHEALTH,nifty50,WAIT,HOLD,Bullish,1107.4,"Strength 68/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
 2026-12-16 21:05,CIPLA,nifty50,WAIT,HOLD,Bullish,1508.1,"Strength 65/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
+2026-12-17 01:21,ADANIPOWER,next50,HOLD,WAIT,Bearish,191.4,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-17 01:21,POLYCAB,next50,WAIT,AVOID,Bearish,7420.0,Strength 17/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
+2026-12-17 01:21,BPCL,next50,AVOID,WAIT,Neutral,296.0,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-17 01:21,GAIL,next50,BUY,HOLD,Neutral,187.2,"Strength 75/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-17 01:21,PIDILITIND,next50,WAIT,HOLD,Bullish,1635.0,"Strength 63/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2026-12-17 01:21,ENRIN,next50,HOLD,WAIT,Bullish,3422.0,"Strength 55/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-17 01:21,BANKBARODA,next50,WAIT,HOLD,Bullish,287.1,"Strength 67/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-17 01:21,RELIANCE,nifty50,AVOID,WAIT,Bearish,1239.7,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-17 01:21,POWERGRID,nifty50,WAIT,AVOID,Neutral,263.7,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-17 01:21,SBIN,nifty50,WAIT,HOLD,Neutral,1075.8,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2026-12-17 01:21,BAJAJ-AUTO,nifty50,WAIT,HOLD,Bullish,10500.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Early warning."
+2026-12-17 01:21,MAXHEALTH,nifty50,HOLD,WAIT,Bullish,1107.4,"Strength 53/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-17 01:21,HCLTECH,nifty50,HOLD,BUY,Bullish,1463.0,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Hourly weak."
+2026-12-17 01:21,CIPLA,nifty50,HOLD,WAIT,Bullish,1508.1,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Pullback."
