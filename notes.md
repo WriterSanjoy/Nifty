@@ -20,9 +20,9 @@ InvIT     10%    IndiGrid @ 150
 Copper  5%     MCX @  ₹1,000–₹1,050/kg
 Rest       55%
 
-Nifty Pullback  5%  ~24400
-Nifty Pullback  
-Nifty Pullback
+Nifty Pullback  5%    ~24400
+Nifty Pullback  10%  ~23150
+Nifty Pullback  15%  ~
 
 HindCopper : ~300-330 when PE = 18x-20x 
 
