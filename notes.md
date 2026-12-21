@@ -17,7 +17,7 @@ Gold    15%
 Silver    5%
 REIT     10%       
 InvIT     10%    IndiGrid @ 150
-Copper  5%
+Copper  5%     MCX @  ₹1,000–₹1,050/kg
 Rest       55%
 
 
