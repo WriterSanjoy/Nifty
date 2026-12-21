@@ -22,7 +22,7 @@ Rest       55%
 
 Nifty Pullback  5%    ~24400 ➡️ 10% EQ  + Brookfield/Embassy REIT
 Nifty Pullback  10%  ~23150 ➡️ 10% EQ  + IndiGrid @150
-Nifty Pullback  15%  ~21850 ➡️  1
+Nifty Pullback  15%  ~21850 ➡️ 10% EQ
 
 HindCopper : ~300-330 when PE = 18x-20x 
 
