@@ -17,6 +17,8 @@ Gold    15%
 Silver    5%
 REIT     10%       
 InvIT     10%    IndiGrid @ 150
+Copper  5%
+Rest       55%
 
 
 
