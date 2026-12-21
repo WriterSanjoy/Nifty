@@ -16,7 +16,7 @@ Plan
 Gold    15%
 Silver    5%
 REIT     10%       
-InvIT     10%
+InvIT     10%    IndiGrid @ 150
 
 
 
