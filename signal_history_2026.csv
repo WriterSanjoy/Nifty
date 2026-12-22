@@ -373,3 +373,7 @@ t,symbol,universe,from,to,label,px,why
 2026-12-22 13:29,ULTRACEMCO,nifty50,HOLD,WAIT,Bearish,11740.0,"Strength 50/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
 2026-12-22 13:29,NTPC,nifty50,WAIT,AVOID,Neutral,313.45,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
 2026-12-22 13:29,TRENT,nifty50,WAIT,HOLD,Bullish,3216.2,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
+2026-12-22 14:29,ADANIENSOL,next50,HOLD,WAIT,Bearish,1266.5,"Strength 53/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-22 14:29,ENRIN,next50,WAIT,HOLD,Bullish,3349.1,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Early warning."
+2026-12-22 14:29,DRREDDY,nifty50,WAIT,HOLD,Bearish,1317.7,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Downtrend: avoid."
+2026-12-22 14:29,JSWSTEEL,nifty50,HOLD,WAIT,Bullish,1306.2,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
