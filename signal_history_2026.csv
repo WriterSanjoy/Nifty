@@ -367,3 +367,9 @@ t,symbol,universe,from,to,label,px,why
 2026-12-22 01:15,ULTRACEMCO,nifty50,WAIT,HOLD,Neutral,11754.0,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
 2026-12-22 01:15,TRENT,nifty50,HOLD,WAIT,Bullish,3245.9,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
 2026-12-22 01:15,JSWSTEEL,nifty50,WAIT,HOLD,Bullish,1305.4,"Strength 66/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-22 13:29,BPCL,next50,AVOID,WAIT,Neutral,292.15,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-22 13:29,SIEMENS,next50,WAIT,HOLD,Bullish,3652.5,"Strength 62/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-22 13:29,DRREDDY,nifty50,HOLD,WAIT,Bearish,1319.7,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-22 13:29,ULTRACEMCO,nifty50,HOLD,WAIT,Bearish,11740.0,"Strength 50/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-22 13:29,NTPC,nifty50,WAIT,AVOID,Neutral,313.45,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: No daily trend.
+2026-12-22 13:29,TRENT,nifty50,WAIT,HOLD,Bullish,3216.2,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
