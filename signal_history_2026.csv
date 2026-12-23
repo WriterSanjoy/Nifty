@@ -389,3 +389,5 @@ t,symbol,universe,from,to,label,px,why
 2026-12-23 11:56,LT,nifty50,HOLD,WAIT,Bullish,4232.1,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
 2026-12-23 12:21,HINDZINC,next50,WAIT,AVOID,Bearish,526.45,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
 2026-12-23 12:56,HINDZINC,next50,AVOID,WAIT,Bearish,526.45,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-23 14:21,ADANIENSOL,next50,HOLD,WAIT,Bearish,1230.5,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-23 14:21,LT,nifty50,WAIT,HOLD,Bullish,4284.2,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
