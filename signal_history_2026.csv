@@ -408,3 +408,4 @@ t,symbol,universe,from,to,label,px,why
 2026-12-24 14:13,BPCL,next50,WAIT,AVOID,Bearish,292.5,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
 2026-12-24 14:56,NTPC,nifty50,AVOID,WAIT,Neutral,315.0,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
 2026-12-24 14:56,LT,nifty50,WAIT,HOLD,Bullish,4233.9,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-24 15:13,LT,nifty50,HOLD,WAIT,Bullish,4233.9,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: Hourly weak."
