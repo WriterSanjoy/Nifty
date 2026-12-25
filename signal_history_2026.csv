@@ -423,3 +423,5 @@ t,symbol,universe,from,to,label,px,why
 2026-12-25 11:53,SIEMENS,next50,WAIT,HOLD,Bullish,3718.0,"Strength 62/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Pullback."
 2026-12-25 11:53,NTPC,nifty50,WAIT,AVOID,Bearish,315.6,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
 2026-12-25 11:53,BAJAJ-AUTO,nifty50,HOLD,WAIT,Neutral,10385.0,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-25 12:59,ADANIPOWER,next50,WAIT,HOLD,Bearish,191.01,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Downtrend: avoid."
+2026-12-25 12:59,GAIL,next50,HOLD,BUY,Bullish,180.45,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Hourly weak."
