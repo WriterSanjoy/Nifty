@@ -106,6 +106,9 @@ svg.fl{width:100%;height:46px;display:block;margin-top:6px}
 .sig-WAIT{background:var(--neu-bg);color:var(--neu)}
 .sig-REDUCE{background:var(--bear-bg);color:var(--bear)}
 .sig-AVOID{background:var(--bear);color:var(--bg)}
+.sig-SKIP{color:var(--muted);border:1px solid var(--line)}
+.sig-HOLDA{border:1px solid var(--bull);color:var(--bull)}
+td.plan{white-space:normal;min-width:300px;max-width:440px;text-align:left;font-size:12px}
 td.why{white-space:normal;min-width:280px;max-width:420px;text-align:left;color:var(--muted);font-size:12px}
 .star{color:#d89a00}
 a.ext{margin-left:4px;font-size:11px;text-decoration:none;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
@@ -162,6 +165,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
             <button data-f="ET" title="Early turn on a stock from your Quality list">Early turn</button>
             <button data-f="QA" title="Tier A: passed both main queries">Quality A</button>
             <button data-f="Q" title="Tier A or B">Quality A+B</button>
+            <button data-f="ACTB" title="Action is BUY NOW, BUY SMALL or BUY DIP">Action: buy</button>
+            <button data-f="ACTW" title="Leaders waiting for a pullback or a range break">Action: wait</button>
             <button data-f="R1" title="Regime 1: new money">1 Breakout</button>
             <button data-f="R2" title="Regime 2: manage holdings">2 Extended</button>
             <button data-f="R3" title="Regime 3: watchlist">3 Base</button>
@@ -199,6 +204,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>ATR %</b>: daily range as % of price. <b>To ST %</b>: gap between price and the supertrend line, a rough risk to the trailing stop.</div>
         <div><b>Δ Str / Early turn</b>: <b>Δ Str</b> is the change in Strength over 20 sessions (hover for 10): a stock climbing out of AVOID or WAIT. <b>Early turn</b> = Signal not BUY yet, 20/50 crossed up within 15 sessions, price above the 50 DMA and weekly RSI 50 or more; <b>Turn ✓</b> means it is also on your Quality list. The button filters to those. It is a prompt to look closer (confirm with a breakout on volume and rising ADX), not a buy signal.</div>
         <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality</b> shows your tier from the Screener lists (My stocks → Quality list): <b>A</b> passed both main queries, <b>B</b> passed one (or the financials query).</div>
+        <div><b>Action / Plan</b>: one label for "is NOW a sensible time?" for a stock that Strength already ranks. <b>SKIP</b> = Strength under 60. <b>AVOID</b> = Strength under 20 or a Bearish trend. For a leader the label depends on how stretched it is: <b>extended</b> = two or more of 15%+ above the weekly 21 EMA, weekly RSI 75+, 8%+ above the 20 DMA, 40%+ above the 200 DMA, Exh 2+. An extended leader is <b>WAIT: PULLBACK</b> (or <b>BUY DIP</b> once it is back at the 20 DMA, or <b>BUY SMALL</b> on a volume breakout). A leader that is not extended is <b>BUY NOW</b> when it breaks its 15-day high on 1.2x volume with ADX 20+, <b>BUY DIP</b> when it sits at the 20 DMA above the 50 DMA with the hourly not down, <b>WAIT: BREAK</b> when it is coiling in a tight range near the high, otherwise <b>HOLD</b>. When the Nifty itself is in a grinding market (ADX under 22) or weak, BUY NOW is downgraded to BUY SMALL. The Plan column gives the level to wait for and a stop 2 x ATR below the price. <b>These rules are judgement calls and have not been backtested.</b> The daily log (action_log.csv) lets review_actions.py check them against what happened next.</div>
         <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. In Regime 2, ⚠ counts the warning signs: 1 mild, 2 moderate, 3 or more strong. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
@@ -250,7 +256,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const LEGACY = (D.signal_model||'strength')==='legacy';
   const strenCell = s => s.strength==null ? '<span class="none">–</span>' : `<span class="stren ${s.strength>=80?'hi':s.strength<20?'lo':'mid'}" title="Strength 0-100: where this stock ranks on 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA (all 100 stocks)">${s.strength}</span>`;
   // ---- Excel-style multi-column sort: levels = [{k, d}] (d: 1 ascending, -1 descending)
-  const ASC_FIRST = ['symbol','rg','universe','state','setup','sig_rank','sector','event_days','m_state'];
+  const ASC_FIRST = ['symbol','act_rank','rg','universe','state','setup','sig_rank','sector','event_days','m_state'];
   const SORTS = {d:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]},
                  h:{lv:[{k:'strength',d:-1}], multi:false, def:[{k:'strength',d:-1}]}};
   // Regime (from build_data.py): 1 Breakout = new money, 2 Extended = manage holdings, 3 Base / pullback = watchlist
@@ -272,6 +278,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const TURN_TIP = 'Early turn: Signal not BUY yet, 20/50 crossed up within 15 sessions, price above the 50 DMA, weekly RSI 50 or more. "Turn ✓" also needs the stock to be on your Quality list (A or B)';
   function sortCmp(k, a, b){
     if(k==='sig_rank') return sigRank(a)-sigRank(b);
+    if(k==='act_rank') return actRank(a)-actRank(b);
     if(k==='rg') return ((a.rg||0)-(b.rg||0)) || ((b.rg_n||0)-(a.rg_n||0));          // within a regime, more warnings first
     if(k==='setup') return setupRank(a)-setupRank(b);
     const kk = k==='label' ? 'score' : k;
@@ -318,6 +325,24 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     });
   }
   const sigRank = s => { const i = SIGNALS.indexOf(s.signal); return i<0 ? 99 : i; };
+  // ---- Action: one plain label from Strength + weekly stretch + range + regime + hourly state + market mode (see build_data.py, decide_action)
+  const ACT_ORDER = ['BUY NOW','BUY SMALL','BUY DIP','WAIT: BREAK','WAIT: PULLBACK','WAIT: TREND','HOLD','SKIP','AVOID'];
+  const ACT_CLS = {'BUY NOW':'sig-BUY','BUY SMALL':'sig-WATCH','BUY DIP':'sig-WATCH','WAIT: BREAK':'sig-WAIT','WAIT: PULLBACK':'sig-WAIT','WAIT: TREND':'sig-WAIT','HOLD':'sig-HOLDA','SKIP':'sig-SKIP','AVOID':'sig-AVOID'};
+  const ACT_TIP = 'Action = is NOW a sensible time for this stock? Reads Strength (leader or not), how stretched it is on the weekly chart, the last 15 days range, the regime, the hourly state and the Nifty market mode together. BUY NOW: leader breaking its range on volume. BUY SMALL: breakout in a grinding market or a stretched stock. BUY DIP: pulled back to the 20 DMA in an uptrend. WAIT: PULLBACK / BREAK / TREND: a leader without a good entry yet. HOLD: trend intact. SKIP: not a leader. AVOID: weak. Hover a badge for the plan. Not backtested: see Legends';
+  const actRank = s => { const i = ACT_ORDER.indexOf(s.act); return i<0 ? 99 : i; };
+  const actCell = s => s.act ? `<span class="sig ${ACT_CLS[s.act]||''}" title="${esc((s.act_plan||'')+(s.act_why?' | '+s.act_why:''))}">${esc(s.act)}</span>` : '<span class="none">–</span>';
+  const planCell = s => s.act_plan ? esc(s.act_plan) : '<span class="none">–</span>';
+  const MM = D.market_mode || null;
+  function actionCard(rowsIn){
+    const rows = rowsIn.filter(s=>s.act);
+    if(!rows.length) return '';
+    const by = {}; rows.forEach(s=>(by[s.act]=by[s.act]||[]).push(s));
+    const mode = MM && MM.mode ? `<div class="row"><span>Market mode (Nifty)</span><b class="${MM.mode==='Trending'?'up':MM.mode==='Weak'?'dn':''}">${esc(MM.mode)}</b></div><div class="none" style="font-size:12px;margin-bottom:6px">${esc(MM.why||'')}${MM.mode==='Range'?'. Breakouts are downgraded to BUY SMALL until the market trends.':''}</div>` : '';
+    return `<div class="card wide"><h2>Action: where each stock stands now</h2>${mode}` +
+      ACT_ORDER.filter(a=>a!=='SKIP'&&a!=='AVOID'&&by[a]).map(a=>`<div class="ev"><span class="t"><span class="sig ${ACT_CLS[a]}">${a}</span> <span class="none">${by[a].length}</span></span><span class="s">${by[a].sort((x,y)=>(y.strength||0)-(x.strength||0)).map(s=>`<span title="${esc(s.act_plan||'')}">${esc(s.symbol)}</span>`).join(', ')}</span></div>`).join('') +
+      `<div class="ev"><span class="t none">SKIP · AVOID</span><span class="s none">${(by['SKIP']||[]).length} · ${(by['AVOID']||[]).length} stocks. Filter the table to list them.</span></div>
+      <div class="none" style="font-size:12px;margin-top:6px">The Action rules are judgement calls and have not been backtested. Every day they are logged (action_log.csv) and review_actions.py scores them against what happened next. See the Legends tab.</div></div>`;
+  }
   const sigBadge = s => s.signal ? `<span class="sig sig-${s.signal}" title="${esc(s.why||'')}">${s.signal}</span>` : '<span class="none">–</span>';
 
   const notes = (D.warnings||[]).concat((M.errors||[]).map(e=>'Market data: '+e));
@@ -496,7 +521,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div class="row"><span>Neutral</span><b>${B.neutral}</b></div>
         <div class="row"><span>Bearish</span><b class="dn">${B.bearish}</b></div></div>`;
     }
-    top += reliabilityCard() + scorecardCard() + sectorCard(S);
+    top += actionCard(S) + reliabilityCard() + scorecardCard() + sectorCard(S);
     if(tab===keys[0]) top += marketCards();
     else top += `<div class="card"><h2>Market context</h2><span class="none">India VIX, Nifty options (PCR, OI) and FII/DII flows are market-wide and shown on the ${D.universes[keys[0]].name} tab.</span></div>`;
 
@@ -516,6 +541,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['strength','Strength',strenCell,'c','Strength 0-100: 12-1 month return, 6-month return, height above the 52-week low and price vs 200 DMA, each ranked across all 100 stocks, averaged and re-ranked. 80+ = BUY. Hover a number for the definition'],
     ['str_d20','Δ Str',dStr,'c',DSTR_TIP],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
+    ['act_rank','Action',actCell,'c',ACT_TIP],
+    [null,'Plan',planCell,'plan','Entry idea, level to wait for and stop distance in rupees (2 x daily ATR below the price). A guide, not an order'],
     ['et','Early turn',turnCell,'c',TURN_TIP],
     ['q','Quality',s=>qBadge(s),'c','Quality tier from your Screener lists (My stocks → Quality list). A = passed both main queries, B = passed one (or the financials query)'],
     ['rg','Regime',rgCell,'c',RG_TIP],
@@ -554,7 +581,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function renderTable(){
     const S = D.universes[tab].stocks;
     let rows = S.filter(s =>
-      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='ET' ? s.et===2 : filter==='Q' ? !!s.q : filter==='QA' ? s.q===2 : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
+      (filter==='All' || (filter==='Flags' ? hasFlags(s) : filter==='Mine' ? MSET.has(s.symbol) : filter==='ET' ? s.et===2 : filter==='ACTB' ? /^BUY/.test(s.act||'') : filter==='ACTW' ? /^WAIT/.test(s.act||'') : filter==='Q' ? !!s.q : filter==='QA' ? s.q===2 : /^R[123]$/.test(filter) ? s.rg===+filter[1] : s.label===filter)) &&
       s.symbol.toLowerCase().includes(query));
     sortRows(rows, SORTS.d.lv);
     $('#tbl').innerHTML = '<thead><tr>'+cols.map(c=>sortHead(SORTS.d,c)).join('')+'</tr></thead><tbody>'+
@@ -621,7 +648,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const rows = HD.stocks.filter(s=>hUni==='All'||s.universe===hUni);
     $('#meta').textContent = `${TIMING} · last completed 1H bar started ${HD.last_bar} IST${HM?' · 15-min bar '+HM.last_bar:''} · daily trend as of ${D.asof} close · ${HD.stocks.length} stocks` +
       (HD.missing.length ? ` · no hourly data: ${HD.missing.join(', ')}` : '');
-    let top = changesCard(null) + reliabilityCard() + scorecardCard() + sectorCard(rows);
+    let top = changesCard(null) + actionCard(rows) + reliabilityCard() + scorecardCard() + sectorCard(rows);
     Object.keys(HD.indices).forEach(k=>{
       const I = HD.indices[k];
       top += `<div class="card"><h2>${esc(I.name)} · hourly</h2>
@@ -668,6 +695,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['strength','Strength',strenCell,'c','Strength 0-100 from the daily slow-momentum rank across all 100 stocks. 80+ = BUY'],
     ['str_d20','Δ Str',dStr,'c',DSTR_TIP],
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. The hourly setup is shown as a timing note only'],
+    ['act_rank','Action',actCell,'c',ACT_TIP],
+    [null,'Plan',planCell,'plan','Entry idea, level to wait for and stop distance in rupees'],
     ['rg','Regime',rgCell,'c',RG_TIP],
     [null,'SL rule',slCell,'','Suggested stop rule for the regime'],
     ...(HM ? [['align','D·1H·15m',alignCell,'c','Daily, 1-hour and 15-minute trends in a row: ▲ up, ▼ down, • mixed. Sorts by how many are up minus how many are down (+3 all up, -3 all down)']] : []),
@@ -1181,8 +1210,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     b.classList.add('on'); filter=b.dataset.f; renderTable();
   });
   $('#q').oninput = e=>{ query=e.target.value.trim().toLowerCase(); renderTable(); };
-  Object.values(D.universes).forEach(u=>u.stocks.forEach(s=>{ s.sig_rank = sigRank(s); }));
-  if(HD) HD.stocks.forEach(s=>{ s.sig_rank = sigRank(s); });
+  Object.values(D.universes).forEach(u=>u.stocks.forEach(s=>{ s.sig_rank = sigRank(s); s.act_rank = actRank(s); }));
+  if(HD) HD.stocks.forEach(s=>{ s.sig_rank = sigRank(s); s.act_rank = actRank(s); });
   applyQ();
   if(HD) renderHourlyControls();
   renderAll();

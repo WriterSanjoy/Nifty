@@ -332,8 +332,25 @@ def analyze(df, vol=None, bench=None):
                 float(cc.iloc[-1] / sv - 1) if sv == sv else None]
     fx_hist = {str(k): fx_at(k) for k in STRENGTH_LOOKBACKS}
 
+    # ---- weekly stretch and the recent trading range (feed the Action column)
+    ws = wk_up = None
+    try:
+        wkc = c.resample("W-FRI").last().dropna()
+        if len(wkc) >= 40:
+            e21 = wkc.ewm(span=21, adjust=False).mean()
+            ws = float((wkc.iloc[-1] / e21.iloc[-1] - 1) * 100)                 # % above the weekly 21 EMA
+            wk_up = bool(wkc.iloc[-1] > e21.iloc[-1] and e21.iloc[-1] > e21.iloc[-5])
+    except Exception:
+        pass
+    rhi15, rlo15 = float(h.tail(15).max()), float(l.tail(15).min())
+    hi15_prior = float(h.iloc[-16:-1].max()) if len(h) > 16 else rhi15           # the 15 sessions before today
+    atr_abs = float(rma(true_range(h, l, c), 14).iloc[-1])
+
     r = lambda x, d=2: None if x != x else round(float(x), d)
     return {
+        "ws": None if ws is None else r(ws, 1), "wk_up": wk_up, "ds20": r((close / last(sma_f) - 1) * 100, 1),
+        "rhi15": r(rhi15), "rlo15": r(rlo15), "hi15_prior": r(hi15_prior), "rng15": r((rhi15 - rlo15) / close * 100, 1),
+        "atr_abs": r(atr_abs),
         "fx_mom": fx_mom, "fx_ret126": fx_ret126, "fx_lo52": fx_lo52, "fx_vs200": fx_vs200, "fx_hist": fx_hist,
         "close": r(close), "chg1d": r((close / last(c.shift(1)) - 1) * 100),
         "label": label, "score": r(score, 2),
@@ -944,6 +961,127 @@ def regime_of(r):
     if sig in ("BUY", "HOLD"):
         return None, "BUY/HOLD but not a breakout (check ADX, volume, RS rank)", None
     return None, None, None
+
+
+# ------------------------------------------------------------ Action: one plain label per stock, plus a plan in rupees
+# The Signal answers "is this a leader?" (Strength rank). The Action adds "is NOW a sensible time?" by reading the weekly
+# stretch, the recent range, the regime, the hourly state and the market mode together, the way a chartist works top-down.
+# These thresholds are judgement calls, NOT backtested. The daily Action log (action_log.csv) and review_actions.py exist
+# so that you can see how each Action actually worked out before trusting it.
+ACT = dict(
+    ws_ext=15,          # % above the weekly 21 EMA that counts as stretched
+    rsi_w_ext=75,       # weekly RSI at or above this is stretched
+    ds_ext=8,           # % above the daily 20 DMA
+    vs200_ext=40,       # % above the 200 DMA
+    ext_needed=2,       # how many stretch signs make a leader "extended"
+    leader=60,          # Strength needed to be considered at all (HOLD tier and above)
+    break_vol=1.2,      # volume vs 20-day average needed to call a range break real
+    coil_atr=3.0,       # a 15-day range under this many daily ATRs is a "coil" (tight base)
+    mkt_adx=22,         # Nifty ADX below this = range / grinding market
+)
+ACT_ORDER = ["BUY NOW", "BUY SMALL", "BUY DIP", "WAIT: PULLBACK", "WAIT: BREAK", "WAIT: TREND", "HOLD", "SKIP", "AVOID"]
+
+
+def market_mode(idx):
+    """Trending / Range (grinding) / Weak, from the Nifty index analysis."""
+    if not idx:
+        return {"mode": None, "why": "index data unavailable"}
+    adx_v, lab = idx.get("adx") or 0, idx.get("label")
+    below50 = idx.get("sma50") is not None and idx["close"] < idx["sma50"]
+    if lab == "Bearish" or below50:
+        return {"mode": "Weak", "why": f"Nifty is {'Bearish' if lab == 'Bearish' else 'below its 50 DMA'} (ADX {adx_v:.0f})"}
+    if adx_v < ACT["mkt_adx"]:
+        return {"mode": "Range", "why": f"Nifty ADX {adx_v:.0f} is under {ACT['mkt_adx']}: no strong trend, a grinding market where breakouts fail more often"}
+    return {"mode": "Trending", "why": f"Nifty {lab}, ADX {adx_v:.0f}"}
+
+
+def decide_action(r, hr=None, mm=None):
+    """Returns (action, plan, why). r = daily row (with strength, regime), hr = hourly row or None, mm = market_mode dict."""
+    g = lambda k, d=None: r.get(k) if r.get(k) is not None else d
+    s, close = g("strength"), g("close")
+    if s is None or close is None:
+        return None, "", "not enough history"
+    atr_abs = g("atr_abs", close * g("atr_pct", 2) / 100)
+    stop2 = close - 2 * atr_abs
+    pc = lambda x: f"{(x / close - 1) * 100:+.1f}%"
+    if g("label") == "Bearish" or s < 20:
+        return "AVOID", "", f"Strength {s}, trend {g('label')}"
+    if s < ACT["leader"]:
+        return "SKIP", "", f"Strength {s}: not a leader"
+    # ---- evidence
+    ext = []
+    if g("ws", 0) >= ACT["ws_ext"]: ext.append(f"{g('ws'):.0f}% above the weekly 21 EMA")
+    if g("rsi_w", 0) >= ACT["rsi_w_ext"]: ext.append(f"weekly RSI {g('rsi_w'):.0f}")
+    if g("ds20", 0) >= ACT["ds_ext"]: ext.append(f"{g('ds20'):.0f}% above the 20 DMA")
+    if g("vs200", 0) >= ACT["vs200_ext"]: ext.append(f"{g('vs200'):.0f}% above the 200 DMA")
+    if g("exh", 0) >= 2: ext.append(f"Exh {g('exh')}")
+    extended = len(ext) >= ACT["ext_needed"]
+    rhi, rlo, sma20, sma50, low10 = g("rhi15"), g("rlo15"), g("sma20"), g("sma50"), g("low10")
+    breaking = (g("hi15_prior") is not None and close > g("hi15_prior") and g("vol_ratio", 0) >= ACT["break_vol"] and g("adx", 0) >= 20)
+    hr_state = hr.get("state") if hr else None
+    in_pull = sma20 is not None and sma50 is not None and close <= sma20 * 1.01 and close >= sma50 and hr_state != "Down"
+    coil = g("rng15") is not None and g("atr_pct") and g("rng15") <= ACT["coil_atr"] * g("atr_pct")
+    near_hi = rhi is not None and close >= rhi * 0.985
+    hx = f"1H ADX {hr['adx']:.0f}" if hr and hr.get("adx") is not None else None
+    facts = [f"Strength {s}", f"RSI wk {g('rsi_w'):.0f}" if g("rsi_w") is not None else None,
+             f"{g('ws'):.0f}% over weekly 21 EMA" if g("ws") is not None else None,
+             f"15d range {rlo:.0f}-{rhi:.0f}" if rhi else None, hx]
+    facts = "; ".join(x for x in facts if x)
+    sl = f"stop {stop2:.0f} ({pc(stop2)}, 2xATR)"
+    tight = f"; tight stop below 10-day low {low10:.0f} ({pc(low10)})" if low10 and low10 < close else ""
+    range_mkt = mm and mm.get("mode") == "Range"
+    weak_mkt = mm and mm.get("mode") == "Weak"
+    if g("label") != "Bullish":
+        return "WAIT: TREND", f"Leader, but the daily trend is {g('label')}. Wait for the trend to turn Bullish" + (f" or a break above {rhi:.0f}" if rhi else ""), facts
+    if extended:
+        why = "Extended: " + ", ".join(ext) + ". " + facts
+        if in_pull:
+            return "BUY DIP", f"Pulled back to the 20 DMA {sma20:.0f}: a smaller position; {sl}{tight}", why
+        if breaking:
+            return "BUY SMALL", f"Breaking {g('hi15_prior'):.0f} on volume but already stretched: small size; {sl}", why
+        return "WAIT: PULLBACK", (f"Do not chase. Lower-risk entry near the 20 DMA {sma20:.0f} ({pc(sma20)})" +
+                                  (f"; or a break above {rhi:.0f} on volume" if rhi else "") + f". If held: trail {sl}"), why
+    why = facts
+    if breaking:
+        if range_mkt or weak_mkt:
+            return "BUY SMALL", f"Breaking {g('hi15_prior'):.0f} on volume, but the market is {mm['mode'].lower()}: half size; {sl}", why
+        return "BUY NOW", f"Breaking {g('hi15_prior'):.0f} on volume; {sl}{tight}", why
+    if in_pull:
+        return "BUY DIP", f"At the 20 DMA {sma20:.0f} in an uptrend; {sl}{tight}", why
+    if coil or near_hi:
+        return "WAIT: BREAK", f"Coiling. Buy a break above {rhi:.0f} on volume; the idea fails below {rlo:.0f}; {sl}", why
+    return "HOLD", f"Trend intact, no fresh entry. If held: trail below the 10-day low {low10:.0f}" if low10 else "Trend intact, no fresh entry", why
+
+
+def apply_actions(universes, hourly):
+    """Add act / act_plan / act_why to every daily row and to its hourly row, and market_mode for the page."""
+    first = next(iter(universes.values()), None)
+    mm = market_mode(first["index"] if first else None)
+    hmap = {x["symbol"]: x for x in (hourly or {}).get("stocks", [])}
+    for u in universes.values():
+        for r in u["stocks"]:
+            hr = hmap.get(r["symbol"])
+            r["act"], r["act_plan"], r["act_why"] = decide_action(r, hr, mm)
+            if hr is not None:
+                hr["act"], hr["act_plan"], hr["act_why"] = r["act"], r["act_plan"], r["act_why"]
+    return mm
+
+
+ACTION_LOG = "action_log.csv"
+ACTION_COLS = ["asof", "symbol", "universe", "action", "strength", "close", "stop2atr", "trigger", "market_mode"]
+
+
+def append_action_log(universes, asof, mm, folder="."):
+    """One row per stock per day (a later run on the same day replaces it). review_actions.py scores these against what happened next."""
+    lines = []
+    for key, u in universes.items():
+        for r in u["stocks"]:
+            if not r.get("act"):
+                continue
+            atr_abs = r.get("atr_abs") or r["close"] * (r.get("atr_pct") or 2) / 100
+            lines.append(",".join([asof, r["symbol"], key, r["act"].replace(",", ";"), str(r.get("strength")), str(r["close"]),
+                                   f"{r['close'] - 2 * atr_abs:.2f}", str(r.get("rhi15") or ""), (mm.get("mode") or "")]))
+    _replace_rows(os.path.join(folder, ACTION_LOG), ",".join(ACTION_COLS), asof, lines)
 
 
 def early_turn(r):
@@ -1651,6 +1789,15 @@ def main():
             warnings.append(f"Hourly data failed: {e}")
         print("Hourly data problem:", e)
 
+    market_mode_info = None
+    try:
+        market_mode_info = apply_actions(universes, hourly)
+        if asof:
+            append_action_log(universes, asof, market_mode_info)
+    except Exception as e:                                   # the Action column is an add-on: never block the build
+        warnings.append(f"Action column not updated: {e}")
+        print("Action problem:", e)
+
     now = now_ist()
     stamp = now.strftime("%Y-%m-%d %H:%M")
     changes, new_store = None, None
@@ -1684,6 +1831,8 @@ def main():
         "constituents": {k: x["symbols"] for k, x in uni.items()},
         "list_changes": list_changes,
         "scorecard": scorecard,
+        "market_mode": market_mode_info,
+        "action_params": ACT,
         "strip": strip,
         "market": build_market(data, asof),
     }
