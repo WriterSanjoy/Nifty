@@ -48,7 +48,7 @@ jobs:
         run: |
           git config user.name "dashboard-bot"
           git config user.email "dashboard-bot@users.noreply.github.com"
-          for f in data.json data.js history.json signals.json fundamentals.json fundamentals_history.csv signal_snapshots.csv action_log.csv guide.html signal_history_*.csv; do [ -f "$f" ] && git add "$f"; done
+          for f in data.json data.js history.json signals.json fundamentals.json fundamentals_history.csv signal_snapshots.csv action_log.csv radar_log.csv guide.html signal_history_*.csv; do [ -f "$f" ] && git add "$f"; done
           git diff --cached --quiet || git commit -m "Update data $(date -u +%F)"
           git pull --rebase -q || true
           git push
