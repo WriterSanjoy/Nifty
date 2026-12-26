@@ -806,6 +806,7 @@ def add_m15(out, tickers_by_row):
     md = fetch_m15(sorted({t for t in tickers_by_row.values() if t}))
     if not md:
         raise RuntimeError("no 15-minute data returned")
+    _RADAR_CACHE["m15"] = md
     got = 0
     for r in out["stocks"]:
         m = analyze_hourly(md.get(tickers_by_row.get(r["symbol"])), M15)
@@ -1084,6 +1085,177 @@ def append_action_log(universes, asof, mm, folder="."):
     _replace_rows(os.path.join(folder, ACTION_LOG), ",".join(ACTION_COLS), asof, lines)
 
 
+# ------------------------------------------------------------ Radar: your TradingView "Positional Credit Spread Scanner v8", ported
+# Same rules as the Pine script: on each of six timeframes (15m, 30m, 1H, 4H, 1D, 1W) four indicators score +1 / 0 / -1:
+#   ADX(14) above 25 with +DI above or below -DI;  RSI(14) above 52 or below 48;  MFI(14, hlc3) above 52 or below 48;
+#   Fisher(9) above or below its previous value.   The four scores add up to NET (-4..+4) for that timeframe.
+# OUTLOOK % = weighted NET, 4H / 1D / 1W carry 80%.  Daily "BUY zone" = daily NET 3+, outlook +20% or more, close above the 21 EMA.
+# Differences from TradingView: completed bars only; the weekly bar is the Friday-close resample of daily data; the 4H bars are built
+# from Yahoo's hourly bars (09:15-13:15 and 13:15-15:30, like TradingView's NSE session); 15m and 30m cover only the last 30 days.
+RADAR = dict(adx_thr=25, rsi_hi=52, rsi_lo=48, mfi_hi=52, mfi_lo=48, fisher_len=9, ema=21,
+             bull_at=20, strong_at=50, arrow_at=3, atr_mult=2.0, atr_mult_vix=2.5, vix_high=20.0, m30_period="30d")
+RADAR_W = (("15m", 0.05), ("30m", 0.05), ("1H", 0.10), ("4H", 0.25), ("1D", 0.30), ("1W", 0.25))
+_RADAR_CACHE = {}
+RADAR_LOG = "radar_log.csv"
+RADAR_LOG_COLS = ["asof", "symbol", "universe", "bias", "arrow", "action"]
+
+
+def fetch_intraday(tickers, interval, minutes, period, batch=40):
+    """Completed intraday bars (IST) per ticker, like fetch_m15 but for any Yahoo interval."""
+    import yfinance as yf
+    out = {}
+    for i in range(0, len(tickers), batch):
+        part = tickers[i:i + batch]
+        raw = None
+        for attempt in range(2):
+            try:
+                raw = yf.download(part, period=period, interval=interval, group_by="ticker",
+                                  auto_adjust=True, progress=False, threads=True)
+                break
+            except Exception:
+                time.sleep(2)
+        if raw is None:
+            continue
+        for t in part:
+            try:
+                d = raw[t][["Open", "High", "Low", "Close", "Volume"]].dropna(subset=["Close"])
+            except KeyError:
+                continue
+            d = drop_incomplete_intraday(d, minutes)
+            if len(d):
+                out[t] = d
+    return out
+
+
+_OHLCV = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+
+
+def to_weekly(d):
+    if d is None or not len(d):
+        return None
+    return d.resample("W-FRI").agg(_OHLCV).dropna(subset=["Close"])
+
+
+def to_4h(h1):
+    """NSE 4H bars from hourly bars: the 09:15 to 13:15 bar and the 13:15 to close bar of each day."""
+    if h1 is None or not len(h1):
+        return None
+    key = np.array([f"{x:%Y-%m-%d}" + ("b" if x.hour >= 13 else "a") for x in h1.index.to_pydatetime()])
+    g = h1.groupby(key)
+    out = g.agg(_OHLCV)
+    out.index = h1.index.to_series().groupby(key).first().loc[out.index].values
+    return out.sort_index()
+
+
+def tf_score(df):
+    """[adx, rsi, mfi, fisher, net] for one timeframe, or None when there is too little data."""
+    if df is None or len(df) < 60:
+        return None
+    h, l, c = df["High"], df["Low"], df["Close"]
+    v = df["Volume"].fillna(0)
+    adx_, pdi, mdi = adx(h, l, c, P["adx_len"])
+    ax = adx_.iloc[-1]
+    a = (1 if pdi.iloc[-1] > mdi.iloc[-1] else -1) if (ax == ax and ax > RADAR["adx_thr"]) else 0
+    rv = rsi(c, P["rsi_len"]).iloc[-1]
+    r = 1 if rv > RADAR["rsi_hi"] else (-1 if rv < RADAR["rsi_lo"] else 0)
+    m = 0
+    if v.tail(60).sum() > 0:                                  # no volume (spot index): MFI is FLAT, as on TradingView
+        mv = mfi(h, l, c, v, P["mfi_len"]).iloc[-1]
+        m = 1 if mv > RADAR["mfi_hi"] else (-1 if mv < RADAR["mfi_lo"] else 0)
+    f, trig = fisher(h, l, RADAR["fisher_len"])
+    fv, tv = f.iloc[-1], trig.iloc[-1]
+    fs = 0 if (fv != fv or tv != tv) else (1 if fv > tv else (-1 if fv < tv else 0))
+    return [a, r, m, fs, a + r + m + fs]
+
+
+def radar_verdict(b):
+    return ("STRONG BULL" if b >= RADAR["strong_at"] else "MILD BULL" if b >= RADAR["bull_at"] else
+            "STRONG BEAR" if b <= -RADAR["strong_at"] else "MILD BEAR" if b <= -RADAR["bull_at"] else "SIDEWAYS")
+
+
+def radar_call(act, bias, tfs):
+    """One plain sentence that joins the Action with the timeframe picture (or None)."""
+    if act is None or act in ("SKIP", "AVOID"):
+        return None
+    low = sum((tfs.get(k) or [0] * 5)[4] for k in ("15m", "30m", "1H"))
+    if act in ("BUY NOW", "BUY SMALL", "BUY DIP"):
+        if bias >= RADAR["bull_at"] and low > -4:
+            return "Confirmed: higher and lower timeframes agree"
+        if bias >= RADAR["bull_at"]:
+            return "Higher timeframes up, lower ones down: a pullback is under way. Wait for the 1H and 30m to turn, or go in small"
+        if bias > -RADAR["bull_at"]:
+            return f"Mixed timeframes (outlook {bias:+d}%): half size, or wait for the 4H and daily to improve"
+        return f"Conflict: timeframes are against it (outlook {bias:+d}%). Skip for now"
+    if act.startswith("WAIT"):
+        if bias >= RADAR["bull_at"]:
+            return "Timeframes support it: act when the Plan level is reached"
+        if bias > -RADAR["bull_at"]:
+            return f"Not yet: outlook is mixed ({bias:+d}%), the Plan level alone is not enough"
+        return f"Wait: timeframes are bearish ({bias:+d}%)"
+    if act == "HOLD":
+        if bias <= -RADAR["bull_at"]:
+            return f"Weakening (outlook {bias:+d}%): tighten the stop"
+        return "Trend and timeframes agree" if bias >= RADAR["bull_at"] else f"Momentum is mixed ({bias:+d}%): keep the stop"
+    return None
+
+
+def radar_fill(r, frames, vix):
+    """Set the rd_* fields on a daily row (stock or index) from its six timeframe frames."""
+    tfs = {k: tf_score(frames.get(k)) for k, _ in RADAR_W}
+    miss = [k for k, _ in RADAR_W if tfs[k] is None]
+    ws = sum(w * (tfs[k][4] if tfs[k] else 0) for k, w in RADAR_W)
+    bias = int(math.floor(ws / 4 * 100 + 0.5))
+    d = frames.get("1D")
+    ema = float(d["Close"].ewm(span=RADAR["ema"], adjust=False).mean().iloc[-1]) if d is not None else None
+    close, d_net = r["close"], (tfs["1D"][4] if tfs["1D"] else 0)
+    arrow = 0
+    if ema is not None:
+        if d_net >= RADAR["arrow_at"] and bias >= RADAR["bull_at"] and close > ema:
+            arrow = 1
+        elif d_net <= -RADAR["arrow_at"] and bias <= -RADAR["bull_at"] and close < ema:
+            arrow = -1
+    ax4, ax1 = (tfs["4H"] or [1])[0], (tfs["1D"] or [1])[0]
+    lean = ("Bullish lean" if bias >= RADAR["bull_at"] and ema is not None and close > ema else
+            "Bearish lean" if bias <= -RADAR["bull_at"] and ema is not None and close < ema else
+            "Range" if (ax4 == 0 and ax1 == 0) else "No setup")
+    mult = RADAR["atr_mult_vix"] if (vix is not None and vix >= RADAR["vix_high"]) else RADAR["atr_mult"]
+    atr_abs = r.get("atr_abs") or close * (r.get("atr_pct") or 2) / 100
+    r.update(rd_bias=bias, rd_verdict=radar_verdict(bias), rd_tf={k: tfs[k] for k, _ in RADAR_W}, rd_arrow=arrow, rd_lean=lean,
+             rd_stop=round(close - mult * atr_abs, 2), rd_mult=mult, rd_miss=miss, rd_ema=None if ema is None else round(ema, 2))
+    return tfs
+
+
+def build_radar(universes, uni, data, asof, folder="."):
+    """Timeframe scores for every stock and both indices. Needs the hourly and 15-minute bars cached by build_hourly; the 30m bars are fetched here."""
+    tick = sorted({yahoo(r["symbol"]) for u in universes.values() for r in u["stocks"]} | {x["cfg"]["index"] for x in uni.values()})
+    hd, md = _RADAR_CACHE.get("hd") or {}, _RADAR_CACHE.get("m15") or {}
+    if not hd:
+        hd = fetch_hourly(tick)
+    try:
+        m30 = fetch_intraday(tick, "30m", 30, RADAR["m30_period"])
+    except Exception:
+        m30 = {}
+    vd = data.get(VIX_TICKER)
+    vix = float(vd["Close"].iloc[-1]) if vd is not None and len(vd) else None
+    lines, got = [], 0
+
+    def frames(t):
+        d1, h1 = data.get(t), hd.get(t)
+        return {"15m": md.get(t), "30m": m30.get(t), "1H": h1, "4H": to_4h(h1), "1D": d1, "1W": to_weekly(d1)}
+    for key, u in universes.items():
+        if u.get("index") and u["index"].get("close"):
+            radar_fill(u["index"], frames(uni[key]["cfg"]["index"]), vix)
+        for r in u["stocks"]:
+            tfs = radar_fill(r, frames(yahoo(r["symbol"])), vix)
+            r["rd_call"] = radar_call(r.get("act"), r["rd_bias"], tfs)
+            got += 1
+            lines.append(",".join([asof, r["symbol"], key, str(r["rd_bias"]), str(r["rd_arrow"]), (r.get("act") or "").replace(",", ";")]))
+    if asof:
+        _replace_rows(os.path.join(folder, RADAR_LOG), ",".join(RADAR_LOG_COLS), asof, lines)
+    have = {k: sum(1 for t in tick if src.get(t) is not None) for k, src in (("15m", md), ("30m", m30), ("1H", hd))}
+    return {"vix": vix, "stocks": got, "have": have}
+
+
 def early_turn(r):
     """Technical half of the Early turn tag (the Quality half is the user's own Screener list, checked in the page):
     not yet a BUY, 20/50 crossed up within 15 sessions, price above the 50 DMA, weekly RSI at 50 or more."""
@@ -1109,6 +1281,7 @@ def build_hourly(uni, universes):
     for x in uni.values():
         tick |= {yahoo(s) for s in x["symbols"]} | {x["cfg"]["index"]}
     hd = fetch_hourly(sorted(tick))
+    _RADAR_CACHE["hd"] = hd                       # reused by the Radar, so the hourly bars are downloaded once
     last = max((d.index[-1] for d in hd.values()), default=None)
     out = {"last_bar": last.strftime("%Y-%m-%d %H:%M") if last is not None else None,
            "params": H, "indices": {}, "stocks": [], "missing": []}
@@ -1798,6 +1971,17 @@ def main():
         warnings.append(f"Action column not updated: {e}")
         print("Action problem:", e)
 
+    radar_info = None
+    try:                                                     # the Radar is an add-on too: never block the build
+        radar_info = build_radar(universes, uni, data, asof)
+        print(f"Radar: {radar_info['stocks']} stocks; timeframes available {radar_info['have']}")
+        short = [k for k, n in radar_info["have"].items() if n < 0.5 * radar_info["stocks"]]
+        if short:
+            warnings.append("Radar: little " + ", ".join(short) + " data this run, so those timeframes count as neutral for most stocks.")
+    except Exception as e:
+        warnings.append(f"Radar not updated: {e}")
+        print("Radar problem:", e)
+
     now = now_ist()
     stamp = now.strftime("%Y-%m-%d %H:%M")
     changes, new_store = None, None
@@ -1833,6 +2017,7 @@ def main():
         "scorecard": scorecard,
         "market_mode": market_mode_info,
         "action_params": ACT,
+        "radar": radar_info, "radar_params": RADAR,
         "strip": strip,
         "market": build_market(data, asof),
     }

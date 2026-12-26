@@ -85,6 +85,7 @@ th .lv{font-size:9px;font-weight:700;margin-left:2px;padding:0 4px;border-radius
 .tablewrap td:first-child{position:sticky;left:0;z-index:2;background:var(--card);box-shadow:inset -1px 0 0 var(--line)}
 .tablewrap tr:hover td:first-child{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
 td.c{text-align:center}
+#radar-body th{text-align:center}#radar-body th:first-child{text-align:left}
 tr:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .flag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:5px;margin-left:3px;border:1px solid var(--line);color:var(--muted)}
 .flag.g{color:var(--bull);border-color:var(--bull)} .flag.r{color:var(--bear);border-color:var(--bear)}
@@ -151,6 +152,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <section id="pane-summary"><div class="grid" id="top"></div></section>
       <section id="pane-mine" hidden><div id="mine-body" class="mine-body"></div></section>
       <section id="pane-events" hidden><div class="grid" id="events"></div></section>
+      <section id="pane-radar" hidden><div id="radar-body"></div></section>
 
       <section id="pane-stocks" hidden>
         <!-- daily view (Nifty 50 / Next 50) -->
@@ -205,6 +207,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>Δ Str / Early turn</b>: <b>Δ Str</b> is the change in Strength over 20 sessions (hover for 10): a stock climbing out of AVOID or WAIT. <b>Early turn</b> = Signal not BUY yet, 20/50 crossed up within 15 sessions, price above the 50 DMA and weekly RSI 50 or more; <b>Turn ✓</b> means it is also on your Quality list. The button filters to those. It is a prompt to look closer (confirm with a breakout on volume and rising ADX), not a buy signal.</div>
         <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality</b> shows your tier from the Screener lists (My stocks → Quality list): <b>A</b> passed both main queries, <b>B</b> passed one (or the financials query).</div>
         <div><b>Action / Plan</b>: one label for "is NOW a sensible time?" for a stock that Strength already ranks. <b>SKIP</b> = Strength under 60. <b>AVOID</b> = Strength under 20 or a Bearish trend. For a leader the label depends on how stretched it is: <b>extended</b> = two or more of 15%+ above the weekly 21 EMA, weekly RSI 75+, 8%+ above the 20 DMA, 40%+ above the 200 DMA, Exh 2+. An extended leader is <b>WAIT: PULLBACK</b> (or <b>BUY DIP</b> once it is back at the 20 DMA, or <b>BUY SMALL</b> on a volume breakout). A leader that is not extended is <b>BUY NOW</b> when it breaks its 15-day high on 1.2x volume with ADX 20+, <b>BUY DIP</b> when it sits at the 20 DMA above the 50 DMA with the hourly not down, <b>WAIT: BREAK</b> when it is coiling in a tight range near the high, otherwise <b>HOLD</b>. When the Nifty itself is in a grinding market (ADX under 22) or weak, BUY NOW is downgraded to BUY SMALL. The Plan column gives the level to wait for and a stop 2 x ATR below the price. <b>These rules are judgement calls and have not been backtested.</b> The daily log (action_log.csv) lets review_actions.py check them against what happened next.</div>
+        <div><b>Outlook / Radar</b>: your TradingView "Positional Credit Spread Scanner v8" ported. On six timeframes (15m, 30m, 1H, 4H, 1D, 1W) four checks score +1, 0 or -1: ADX above 25 with +DI above or below -DI; RSI above 52 or below 48; MFI above 52 or below 48; Fisher above or below its previous value. They add up to NET (-4 to +4). <b>Outlook %</b> = weighted NET (15m 5%, 30m 5%, 1H 10%, 4H 25%, 1D 30%, 1W 25%): +20% or more mild bull, +50% strong bull, -20% / -50% the bear side. <b>Daily arrow</b> = daily NET 3+, outlook +20% or more and close above the 21 EMA. The <b>Radar</b> sub-tab shows the full table for one stock, its stop (2 x ATR, 2.5 x when India VIX is 20+), a quantity from your Position size risk amount, and a one-line decision that joins the Action with the timeframes. Intraday bars are completed bars only and 15m / 30m reach back 30 days, so this is a reading aid that has not been backtested.</div>
         <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. In Regime 2, ⚠ counts the warning signs: 1 mild, 2 moderate, 3 or more strong. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
@@ -247,8 +250,8 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   const hp = location.hash.slice(1).split('/');
   let tab = keys.includes(hp[0]) ? hp[0] : keys[0];
   const SUBS = {summary:'Summary', events:'What changed recently', stocks:'Stocks', legend:'Legends',
-    overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', quality:'Quality list', size:'Position size', manage:'Add / backup'};
-  const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','quality','size','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','legend'];
+    overview:'Overview', holdings:'Holdings', watchlist:'Watchlist', quality:'Quality list', size:'Position size', manage:'Add / backup', radar:'Radar'};
+  const subsFor = k => k==='mine' ? ['overview','holdings','watchlist','quality','size','manage'] : k==='hourly' ? ['summary','stocks','legend'] : ['summary','events','stocks','radar','legend'];
   let sub = subsFor(tab).includes(hp[1]) ? hp[1] : subsFor(tab)[0];
   let filter='All', query='';
   let hMine=false, hUni='All', hSetup='All', hSig='All', hAlign='All', hq='';
@@ -342,6 +345,32 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       ACT_ORDER.filter(a=>a!=='SKIP'&&a!=='AVOID'&&by[a]).map(a=>`<div class="ev"><span class="t"><span class="sig ${ACT_CLS[a]}">${a}</span> <span class="none">${by[a].length}</span></span><span class="s">${by[a].sort((x,y)=>(y.strength||0)-(x.strength||0)).map(s=>`<span title="${esc(s.act_plan||'')}">${esc(s.symbol)}</span>`).join(', ')}</span></div>`).join('') +
       `<div class="ev"><span class="t none">SKIP · AVOID</span><span class="s none">${(by['SKIP']||[]).length} · ${(by['AVOID']||[]).length} stocks. Filter the table to list them.</span></div>
       <div class="none" style="font-size:12px;margin-top:6px">The Action rules are judgement calls and have not been backtested. Every day they are logged (action_log.csv) and review_actions.py scores them against what happened next. See the Legends tab.</div></div>`;
+  }
+
+  // ---- Radar: the six-timeframe scorecard from your TradingView script (see build_data.py, build_radar)
+  const RD_TFS = ['15m','30m','1H','4H','1D','1W'];
+  const RD_W = {'15m':5,'30m':5,'1H':10,'4H':25,'1D':30,'1W':25};
+  const RD_TIP = 'Outlook %: the weighted sum of the six timeframe scores from your Pine script (15m 5%, 30m 5%, 1H 10%, 4H 25%, 1D 30%, 1W 25%). +20% or more = mild bull, +50% strong bull, -20% / -50% the bear side. Open the Radar tab for the full table';
+  const rdBadge = v => `<span class="badge ${v>0?'Bullish':v<0?'Bearish':'Neutral'}">${v>0?'BULL':v<0?'BEAR':'FLAT'}</span>`;
+  const rdCell = s => s.rd_bias==null ? '<span class="none">–</span>' : `<span class="badge ${s.rd_bias>=20?'Bullish':s.rd_bias<=-20?'Bearish':'Neutral'}" title="${esc(s.rd_verdict||'')}">${s.rd_bias>0?'+':''}${s.rd_bias}%</span>`;
+  let rdSym = null, rdAll = false;
+  function rdGrid(s){
+    const T = s.rd_tf || {};
+    const row = k => { const t = T[k]; return t ? `<tr><td><b>${k}</b> <span class="none" style="font-size:11px">${RD_W[k]}%</span></td><td class="c">${rdBadge(t[0])}</td><td class="c">${rdBadge(t[1])}</td><td class="c">${rdBadge(t[2])}</td><td class="c">${rdBadge(t[3])}</td><td class="c"><span class="badge ${t[4]>0?'Bullish':t[4]<0?'Bearish':'Neutral'}">${t[4]>0?'+':''}${t[4]}/4</span></td></tr>`
+      : `<tr><td><b>${k}</b></td><td colspan="5" class="none c">no data this run (counted as neutral)</td></tr>`; };
+    return `<div class="tablewrap" style="max-height:none"><table style="min-width:420px"><thead><tr><th>TF</th><th>ADX</th><th>RSI</th><th>MFI</th><th>FISH</th><th>NET</th></tr></thead><tbody>${RD_TFS.map(row).join('')}</tbody></table></div>`;
+  }
+  function rdSummary(s, withAct){
+    const sg = s.rd_arrow>0 ? '<span class="badge Bullish">BUY zone</span>' : s.rd_arrow<0 ? '<span class="badge Bearish">SELL zone</span>' : '<span class="none">none</span>';
+    let risk = 5000; try{ risk = +(JSON.parse(localStorage.getItem('nifty_risk_v1')||'{}').risk) || 5000; }catch(e){}
+    const per = s.close - s.rd_stop, qty = per>0 ? Math.floor(risk/per) : null;
+    return `<div class="row"><span>Outlook</span><b>${rdCell(s)} ${esc(s.rd_verdict||'')}</b></div>
+      <div class="row"><span>Lean</span><span>${esc(s.rd_lean||'–')}</span></div>
+      <div class="row"><span>Daily arrow (daily NET 3+, outlook ±20%, close vs 21 EMA ${s.rd_ema==null?'':fmt(s.rd_ema)})</span><span>${sg}</span></div>
+      ${withAct ? `<div class="row"><span>Action</span><span>${actCell(s)}</span></div>${s.act_plan?`<div class="row"><span>Plan</span><span style="white-space:normal;text-align:right;max-width:70%">${esc(s.act_plan)}</span></div>`:''}` : ''}
+      <div class="row"><span>Stop (${fmt(s.rd_mult,1)} × daily ATR${s.rd_mult>2?', high VIX':''})</span><span>${per>0?`₹${fmt(s.rd_stop)} <span class="none">(−${fmt(per/s.close*100,1)}%)</span>`:'–'}</span></div>
+      ${withAct && qty!=null ? `<div class="row"><span>Quantity if you risk ₹${risk.toLocaleString('en-IN')} (set in Position size)</span><b>${qty.toLocaleString('en-IN')} shares</b></div>` : ''}
+      ${s.rd_call ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--neu-bg);color:var(--ink)"><b>Decision:</b> ${esc(s.rd_call)}</div>` : ''}`;
   }
   const sigBadge = s => s.signal ? `<span class="sig sig-${s.signal}" title="${esc(s.why||'')}">${s.signal}</span>` : '<span class="none">–</span>';
 
@@ -543,6 +572,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['sig_rank','Signal',s=>sigBadge(s),'c','BUY = Strength 80+, HOLD 60-79, WAIT 20-59, AVOID under 20. Hover a badge for the reason'],
     ['act_rank','Action',actCell,'c',ACT_TIP],
     [null,'Plan',planCell,'plan','Entry idea, level to wait for and stop distance in rupees (2 x daily ATR below the price). A guide, not an order'],
+    ['rd_bias','Outlook',rdCell,'c',RD_TIP],
     ['et','Early turn',turnCell,'c',TURN_TIP],
     ['q','Quality',s=>qBadge(s),'c','Quality tier from your Screener lists (My stocks → Quality list). A = passed both main queries, B = passed one (or the financials query)'],
     ['rg','Regime',rgCell,'c',RG_TIP],
@@ -1194,15 +1224,46 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     $('#m-clear').onclick = ()=>{ if(MINE.length && confirm('Remove all '+MINE.length+' stocks from My stocks? Export first if you want a copy.')){ MINE=[]; saveMine(); mineMsg='Cleared.'; renderAll(); } };
   }
 
+
+  function renderRadar(){
+    const u = D.universes[tab], S = u.stocks, I = u.index, body = $('#radar-body');
+    $('#meta').textContent = `Radar · ${u.name} · six-timeframe scorecard from your Pine script · intraday bars: completed only · daily as of ${D.asof} close`;
+    if(!S.some(s=>s.rd_bias!=null)){ body.innerHTML = '<div class="card wide"><span class="none">No Radar data in this build yet. It appears after the next run of the updated build_data.py (check the data notes at the top if the run reported a Radar problem).</span></div>'; return; }
+    const inRadar = s => /^(BUY|WAIT)/.test(s.act||'') || s.q || MSET.has(s.symbol);
+    const list = S.filter(s=>s.rd_bias!=null && (rdAll || inRadar(s))).sort((a,b)=>(b.rd_bias-a.rd_bias) || ((b.strength||0)-(a.strength||0)));
+    if(!rdSym || !S.some(s=>s.symbol===rdSym)) rdSym = (list[0]||S[0]).symbol;
+    const cur = S.find(s=>s.symbol===rdSym);
+    let h = '<div class="grid">';
+    if(I && I.rd_bias!=null) h += `<div class="card"><h2>${esc(u.name)} index · outlook</h2>${rdGrid(I)}<div style="margin-top:8px">${rdSummary(I,false)}</div>
+      <div class="none" style="font-size:12px;margin-top:6px">The index has no volume on Yahoo, so its MFI is FLAT, as on TradingView.</div></div>`;
+    h += `<div class="card"><h2>${esc(cur.symbol)} ${chartLink(cur.symbol)} · ${esc(u.name)}</h2>${rdGrid(cur)}<div style="margin-top:8px">${rdSummary(cur,true)}</div></div></div>`;
+    h += `<div class="card wide"><h2>Radar list: stocks to look at closely</h2>
+      <div class="controls"><label>Stock <input id="rd-sym" list="rd-dl" value="${esc(rdSym)}" size="14" autocomplete="off"></label><datalist id="rd-dl">${S.map(s=>`<option value="${esc(s.symbol)}">`).join('')}</datalist>
+        <button id="rd-r" class="${rdAll?'':'on'}">Radar only</button><button id="rd-a" class="${rdAll?'on':''}">All ${S.length}</button> <button class="csv" data-t="rdtbl">⬇ CSV</button>
+        <span class="none">${list.length} shown. Radar = Action is BUY or WAIT, or on your Quality list, or ★ Mine. Click a row to open its table above.</span></div>`;
+    const head = ['Symbol','Action','Outlook','Verdict',...RD_TFS.map(k=>k+' NET'),'Daily arrow','Decision'];
+    const net = (s,k) => { const t = (s.rd_tf||{})[k]; return t ? `<span class="${t[4]>0?'up':t[4]<0?'dn':'none'}">${t[4]>0?'+':''}${t[4]}</span>` : '<span class="none">–</span>'; };
+    h += `<div class="tablewrap" style="max-height:none"><table id="rdtbl" style="min-width:1250px"><thead><tr>${head.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>` +
+      (list.length ? list.map(s=>`<tr data-sym="${esc(s.symbol)}" style="cursor:pointer${s.symbol===rdSym?';background:color-mix(in srgb,var(--accent) 8%,transparent)':''}"><td>${starOf(s.symbol)}<b>${esc(s.symbol)}</b>${s.q?` ${qBadge(s)}`:''}</td><td class="c">${actCell(s)}</td><td class="c">${rdCell(s)}</td><td class="c">${esc(s.rd_verdict||'')}</td>` +
+        RD_TFS.map(k=>`<td class="c">${net(s,k)}</td>`).join('') + `<td class="c">${s.rd_arrow>0?'<span class="up">BUY zone</span>':s.rd_arrow<0?'<span class="dn">SELL zone</span>':'<span class="none">–</span>'}</td><td class="why" style="white-space:normal">${esc(s.rd_call||'')}</td></tr>`).join('')
+        : `<tr><td colspan="${head.length}" class="none" style="text-align:center;padding:18px">No stock is on the Radar right now.</td></tr>`) + `</tbody></table></div>
+      <p class="none" style="margin-bottom:0">Intraday timeframes show only the current state (Yahoo keeps 30 to 60 days), so they cannot be backtested. Each day's outlook is logged in radar_log.csv so that it can be reviewed later. A reading aid, not an order.</p></div>`;
+    body.innerHTML = h;
+    const pick = v => { v = normSym(v); if(S.some(s=>s.symbol===v)){ rdSym = v; renderRadar(); } };
+    $('#rd-sym').onchange = e=>pick(e.target.value);
+    $('#rd-r').onclick = ()=>{ rdAll=false; renderRadar(); }; $('#rd-a').onclick = ()=>{ rdAll=true; renderRadar(); };
+    body.querySelectorAll('#rdtbl tbody tr[data-sym]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('a')) return; pick(tr.dataset.sym); window.scrollTo(0,0); });
+  }
+
   function renderAll(){
     const h = tab==='hourly', m = tab==='mine';
     $('#daily-view').hidden = h; $('#hourly-view').hidden = !h;
     $('#daily-legend').hidden = h; $('#hourly-legend').hidden = !h;
-    ['summary','events','stocks','legend'].forEach(k=>{ $('#pane-'+k).hidden = m || k!==sub; });
+    ['summary','events','stocks','radar','legend'].forEach(k=>{ $('#pane-'+k).hidden = m || k!==sub; });
     $('#pane-mine').hidden = !m;
     renderTabs(); renderSubtabs(); ageBadge(); renderStrip();
     if(m){ renderMine(); }
-    else if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); }
+    else if(h){ renderHourlyTop(); renderHourlyTable(); } else { renderTop(); renderTable(); if(sub==='radar') renderRadar(); }
   }
 
   document.querySelectorAll('#controls button[data-f]').forEach(b=>b.onclick=()=>{

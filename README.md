@@ -154,6 +154,23 @@ The final Signal uses the setup name for Bullish stocks. For Bearish stocks it u
 
 As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about **13%** of those that ended **Bullish** showed 2 or more flags; on paths with a mild downward drift, about **8%** of those that ended **Bearish** did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.
 
+## Radar (the TradingView scanner, ported)
+
+Your Pine script "Positional Credit Spread Scanner v8" is built into the dashboard, so that a stock that has come on the radar can be checked on six timeframes without opening TradingView. The scoring rules are the script's own:
+
+| Check | +1 | -1 | 0 |
+|---|---|---|---|
+| ADX (14) | above 25 and +DI above -DI | above 25 and -DI above +DI | 25 or below |
+| RSI (14) | above 52 | below 48 | 48 to 52 |
+| MFI (14, on hlc3) | above 52 | below 48 | 48 to 52, or no volume |
+| Fisher (9) | above its previous value | below it | equal |
+
+The four scores add up to **NET** (-4 to +4) on each of 15m, 30m, 1H, 4H, 1D and 1W. **Outlook %** = NET weighted 15m 5%, 30m 5%, 1H 10%, 4H 25%, 1D 30%, 1W 25%, divided by 4. +20% or more is a mild bull, +50% strong; -20% and -50% are the bear side; in between is sideways. The **daily arrow** ("BUY zone") needs daily NET 3 or more, outlook +20% or more and a close above the 21 EMA ("SELL zone" is the mirror image). The stop is 2 x daily ATR below the close, 2.5 x when India VIX is 20 or higher.
+
+Where to find it: an **Outlook** column in the Stocks table, and a **Radar** sub-tab on the Nifty 50 and Next 50 tabs. The sub-tab shows the full six-timeframe table for one stock (and the index), its stop, a quantity based on the risk amount saved in Position size, and a one-line **Decision** that joins the Action with the timeframes, for example "Higher timeframes up, lower ones down: a pullback is under way. Wait for the 1H and 30m to turn". The list below shows the stocks whose Action is BUY or WAIT, those on your Quality list and your starred stocks; "All" shows every stock.
+
+Differences from TradingView: only completed bars are used (TradingView also shows the bar in progress); the weekly bar is built from daily data (Friday close); the 4H bars are built from Yahoo's hourly bars (09:15 to 13:15 and 13:15 to the close); and Yahoo keeps only about 30 to 60 days of 15m and 30m bars, so those rows show the present state only and cannot be backtested. The strategy and lot-size rows of the script are for index option spreads and are not ported; the stop and quantity above are the cash-share equivalents. Every build appends each stock's outlook to `radar_log.csv` so that it can be reviewed after a few weeks. The numbers are in the `RADAR` dictionary in `build_data.py`. Not backtested, and not investment advice.
+
 ## Action and Plan (is NOW a sensible time?)
 
 The Signal says which stocks are strong. The **Action** column reads Strength, weekly stretch, the last 15 days' range, the hourly state and the Nifty **market mode** together and gives one label; **Plan** gives the level to wait for and a stop 2 x ATR below the price, in rupees.
