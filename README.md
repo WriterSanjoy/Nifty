@@ -154,6 +154,27 @@ The final Signal uses the setup name for Bullish stocks. For Bearish stocks it u
 
 As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about **13%** of those that ended **Bullish** showed 2 or more flags; on paths with a mild downward drift, about **8%** of those that ended **Bearish** did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.
 
+## Action and Plan (is NOW a sensible time?)
+
+The Signal says which stocks are strong. The **Action** column reads Strength, weekly stretch, the last 15 days' range, the hourly state and the Nifty **market mode** together and gives one label; **Plan** gives the level to wait for and a stop 2 x ATR below the price, in rupees.
+
+| Action | Meaning |
+|---|---|
+| BUY NOW | Leader, not extended, breaking its 15-day high on 1.2x volume with ADX 20+ |
+| BUY SMALL | Same breakout in a Range or Weak Nifty, or a breakout in an extended stock: smaller size |
+| BUY DIP | Leader pulled back to the 20 DMA, above the 50 DMA, hourly not down |
+| WAIT: PULLBACK | Extended leader: do not chase, wait for the 20 DMA |
+| WAIT: BREAK | Coiling in a tight range near the high: buy a volume break |
+| WAIT: TREND | Leader (Strength 60+) whose daily trend is not Bullish |
+| HOLD | Trend intact, no fresh entry |
+| SKIP / AVOID | Strength under 60 / Strength under 20 or Bearish |
+
+**Extended** = two or more of: 15%+ above the weekly 21 EMA, weekly RSI 75+, 8%+ above the 20 DMA, 40%+ above the 200 DMA, Exh 2+. **Market mode** (from the Nifty index): Weak = Bearish or below the 50 DMA; Range = ADX under 22; otherwise Trending. All numbers are in the `ACT` dictionary in `build_data.py`.
+
+These rules are judgement calls and are **not backtested**. Every build appends one row per stock to `action_log.csv` (committed with the other CSVs). After three or four weeks run `python review_actions.py`: it prints the average 5/10/20-day return, win rate, worst drop and 2xATR stop-hit rate per Action and per market mode, and writes `action_review.csv`. With under about 30 outcomes per label treat it as notes, not proof.
+
+The Action's "extended" test and Regime 2 "Extended" use different rules, so a stock can show both Regime 2 and BUY NOW. Read Regime 2 as "manage a holding with care" and Action as "should new money go in now".
+
 ## Files
 
 | File | What it does |

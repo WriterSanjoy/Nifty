@@ -285,6 +285,53 @@ a{color:var(--accent)}
 </ul>
 <h3 id="how-the-defaults-were-chosen">How the defaults were chosen</h3>
 <p>As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about <strong>13%</strong> of those that ended <strong>Bullish</strong> showed 2 or more flags; on paths with a mild downward drift, about <strong>8%</strong> of those that ended <strong>Bearish</strong> did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.</p>
+<h2 id="action-and-plan-is-now-a-sensible-time">Action and Plan (is NOW a sensible time?)</h2>
+<p>The Signal says which stocks are strong. The <strong>Action</strong> column reads Strength, weekly stretch, the last 15 days' range, the hourly state and the Nifty <strong>market mode</strong> together and gives one label; <strong>Plan</strong> gives the level to wait for and a stop 2 x ATR below the price, in rupees.</p>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BUY NOW</td>
+<td>Leader, not extended, breaking its 15-day high on 1.2x volume with ADX 20+</td>
+</tr>
+<tr>
+<td>BUY SMALL</td>
+<td>Same breakout in a Range or Weak Nifty, or a breakout in an extended stock: smaller size</td>
+</tr>
+<tr>
+<td>BUY DIP</td>
+<td>Leader pulled back to the 20 DMA, above the 50 DMA, hourly not down</td>
+</tr>
+<tr>
+<td>WAIT: PULLBACK</td>
+<td>Extended leader: do not chase, wait for the 20 DMA</td>
+</tr>
+<tr>
+<td>WAIT: BREAK</td>
+<td>Coiling in a tight range near the high: buy a volume break</td>
+</tr>
+<tr>
+<td>WAIT: TREND</td>
+<td>Leader (Strength 60+) whose daily trend is not Bullish</td>
+</tr>
+<tr>
+<td>HOLD</td>
+<td>Trend intact, no fresh entry</td>
+</tr>
+<tr>
+<td>SKIP / AVOID</td>
+<td>Strength under 60 / Strength under 20 or Bearish</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Extended</strong> = two or more of: 15%+ above the weekly 21 EMA, weekly RSI 75+, 8%+ above the 20 DMA, 40%+ above the 200 DMA, Exh 2+. <strong>Market mode</strong> (from the Nifty index): Weak = Bearish or below the 50 DMA; Range = ADX under 22; otherwise Trending. All numbers are in the <code>ACT</code> dictionary in <code>build_data.py</code>.</p>
+<p>These rules are judgement calls and are <strong>not backtested</strong>. Every build appends one row per stock to <code>action_log.csv</code> (committed with the other CSVs). After three or four weeks run <code>python review_actions.py</code>: it prints the average 5/10/20-day return, win rate, worst drop and 2xATR stop-hit rate per Action and per market mode, and writes <code>action_review.csv</code>. With under about 30 outcomes per label treat it as notes, not proof.</p>
+<p>The Action's "extended" test and Regime 2 "Extended" use different rules, so a stock can show both Regime 2 and BUY NOW. Read Regime 2 as "manage a holding with care" and Action as "should new money go in now".</p>
 <h2 id="files">Files</h2>
 <table>
 <thead>
