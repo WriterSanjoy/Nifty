@@ -154,6 +154,21 @@ The final Signal uses the setup name for Bullish stocks. For Bearish stocks it u
 
 As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about **13%** of those that ended **Bullish** showed 2 or more flags; on paths with a mild downward drift, about **8%** of those that ended **Bearish** did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.
 
+## Pre-trade check (the six-gate checklist as a card)
+
+The **Pre-trade check** sub-tab (Nifty 50 and Next 50 tabs) turns the "Master Pre-Trade Step-In Checklist" into a card. Pick the instrument (NIFTY, or any Nifty 50 / Next 50 stock), weekly or monthly expiry, and let it follow the outlook or force a trade type. Each line shows pass, warning, failing or information, with the numbers behind it, and a banner at the top gives GO, CAUTION, NO-GO or WAIT.
+
+| Gate | What is checked automatically |
+|---|---|
+| 1 Technical | Close against the 21 EMA, outlook +20% / -20%, 4H or 1D NET of 3 or more in the trade direction, weekly NET agreeing, ADX state |
+| 2 Heavyweights and Bank Nifty | At least 5 of the 8 largest stocks (by market cap) on the trade's side; Bank Nifty not against it |
+| 3 Volatility | India VIX band (under 11.5 low, 11.5 to 20 ideal, over 20 high; you can type a live VIX) and VIX minus 20-day realised volatility at zero or above |
+| 4 Positioning and events | FII index futures long share (under 30% warns for Bear Call Spreads); RBI, Fed and heavyweight results inside the holding period |
+| 5 Strikes | Short strike at 2.0 x 1D ATR (weekly) or 3.5 x (monthly), 2.5 x and 4.0 x when VIX is 20 or more; outside the straddle range; at or beyond the OI wall; protection leg 300 points further out (stocks: 1.5% to 3%) |
+| 6 Execution | The stop, 50% and 75% take-profit levels on the spot price, and five tick-boxes (delta, basket order, profit booking, exit rule, physical settlement) |
+
+It also gives lots from your maximum risk, spread width, net credit and lot size, the same arithmetic as the Pine script. The ticks and inputs are kept in this browser. The checks apply your rules; they do not test whether the rules work, and this is not advice. "Heavyweights" are the largest stocks by market cap from Yahoo, which may differ slightly from your list of eight. Delta cannot be computed from the data here, so it stays a manual tick.
+
 ## Market cards: VRP, FII futures, heavyweights, expected move, events
 
 Four additions to the existing cards on the Summary tab:
