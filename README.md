@@ -154,6 +154,17 @@ The final Signal uses the setup name for Bullish stocks. For Bearish stocks it u
 
 As a sanity check, the exhaustion rules were run on random price paths. On random price paths with a mild upward drift, about **13%** of those that ended **Bullish** showed 2 or more flags; on paths with a mild downward drift, about **8%** of those that ended **Bearish** did (roughly 290 paths each). An earlier, more sensitive setting for the up side (RSI 70, Fisher 1.5) flagged 20% to 31%, which would have called too many ordinary dips WAIT. The bearish side is intentionally a little stricter, because catching a falling stock too early is the costly mistake. Random paths are not real markets, so this only shows that the signal is not absurdly jumpy. Tune the thresholds from a backtest on real data, not from this.
 
+## Market cards: VRP, FII futures, heavyweights, expected move, events
+
+Four additions to the existing cards on the Summary tab:
+
+- **India VIX card: VRP.** Realised volatility of Nifty over 20 and 10 sessions (annualised, close to close) and the spread India VIX minus the 20-day figure. Positive: option premiums are rich (good for sellers); negative: the market is moving more than options price in. A rule of thumb, not a signal.
+- **FII / DII card: FII index futures.** Long and short contracts of FIIs in index futures from NSE's daily participant-wise open interest file, the long share (below about 30% is heavily short, above about 60% mostly long) and the net contracts with the day's change. The history builds up in `history.json`, one day per run. NSE publishes the file after the close and sometimes blocks cloud servers: if it cannot be read the card says so in the data notes.
+- **Breadth card: heavyweights and Bank Nifty.** The eight largest stocks of the tab by market cap (from Yahoo, refreshed daily) with their trend labels, Bank Nifty's trend, and a one-line verdict: aligned bullish, aligned bearish, narrow strength (the index is Bullish but the heavyweights or Bank Nifty do not confirm), heavyweights stronger than the index, or mixed. The count of heavyweights is `HEAVY_N` in `build_data.py`.
+- **Nifty options card: expected move and events.** The nearest ATM straddle price (call plus put), shown as a percentage of spot, the range it implies by expiry, and the one standard deviation move from ATM implied volatility. Below it an event calendar: Nifty expiries, results of the heavyweights (Yahoo dates, can be estimates) and your own dates from `events.json`, for example RBI and US Fed decisions. Edit `events.json` in the repo and the next build picks it up (format: `{"date": "2027-02-05", "text": "RBI policy decision"}`). It ships with the FOMC and RBI dates published by the Fed and the RBI up to March 2027; add the Union Budget and others yourself.
+
+The market cards appear on the Nifty 50 tab (they are market-wide); the heavyweight alignment appears on both tabs.
+
 ## Radar (the TradingView scanner, ported)
 
 Your Pine script "Positional Credit Spread Scanner v8" is built into the dashboard, so that a stock that has come on the radar can be checked on six timeframes without opening TradingView. The scoring rules are the script's own:

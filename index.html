@@ -208,6 +208,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <div><b>RSI wk / Quality</b>: <b>RSI wk</b> is the weekly RSI (14, Friday closes). <b>Quality</b> shows your tier from the Screener lists (My stocks → Quality list): <b>A</b> passed both main queries, <b>B</b> passed one (or the financials query).</div>
         <div><b>Action / Plan</b>: one label for "is NOW a sensible time?" for a stock that Strength already ranks. <b>SKIP</b> = Strength under 60. <b>AVOID</b> = Strength under 20 or a Bearish trend. For a leader the label depends on how stretched it is: <b>extended</b> = two or more of 15%+ above the weekly 21 EMA, weekly RSI 75+, 8%+ above the 20 DMA, 40%+ above the 200 DMA, Exh 2+. An extended leader is <b>WAIT: PULLBACK</b> (or <b>BUY DIP</b> once it is back at the 20 DMA, or <b>BUY SMALL</b> on a volume breakout). A leader that is not extended is <b>BUY NOW</b> when it breaks its 15-day high on 1.2x volume with ADX 20+, <b>BUY DIP</b> when it sits at the 20 DMA above the 50 DMA with the hourly not down, <b>WAIT: BREAK</b> when it is coiling in a tight range near the high, otherwise <b>HOLD</b>. When the Nifty itself is in a grinding market (ADX under 22) or weak, BUY NOW is downgraded to BUY SMALL. The Plan column gives the level to wait for and a stop 2 x ATR below the price. <b>These rules are judgement calls and have not been backtested.</b> The daily log (action_log.csv) lets review_actions.py check them against what happened next.</div>
         <div><b>Outlook / Radar</b>: your TradingView "Positional Credit Spread Scanner v8" ported. On six timeframes (15m, 30m, 1H, 4H, 1D, 1W) four checks score +1, 0 or -1: ADX above 25 with +DI above or below -DI; RSI above 52 or below 48; MFI above 52 or below 48; Fisher above or below its previous value. They add up to NET (-4 to +4). <b>Outlook %</b> = weighted NET (15m 5%, 30m 5%, 1H 10%, 4H 25%, 1D 30%, 1W 25%): +20% or more mild bull, +50% strong bull, -20% / -50% the bear side. <b>Daily arrow</b> = daily NET 3+, outlook +20% or more and close above the 21 EMA. The <b>Radar</b> sub-tab shows the full table for one stock, its stop (2 x ATR, 2.5 x when India VIX is 20+), a quantity from your Position size risk amount, and a one-line decision that joins the Action with the timeframes. Intraday bars are completed bars only and 15m / 30m reach back 30 days, so this is a reading aid that has not been backtested.</div>
+        <div><b>Market cards</b>: <b>VRP</b> = India VIX minus the volatility Nifty actually delivered over 20 sessions (positive: option premiums rich). <b>FII index futures</b> = FII long and short contracts from NSE's daily participant open-interest file; the long share shows how crowded the positioning is. <b>Heavyweights and Bank Nifty</b> (Breadth card) = whether the eight largest stocks by market cap and Bank Nifty confirm the index trend. <b>Expected range</b> = nearest ATM straddle price added to and taken from spot. <b>Event calendar</b> = Nifty expiries, results of the heavyweights, and the dates in events.json (RBI, US Fed).</div>
         <div><b>Regime / SL rule</b>: <b>1 Breakout</b> = new-money candidates (BUY at highs, trending, volume, strong RS, few warnings); <b>2 Extended</b> = BUY/HOLD with a warning (bear divergence, 2+ exhaustion flags, over 40% above the 200 DMA or RSI 70+), for managing holdings; <b>3 Base / pullback</b> = watchlist (not trending yet, or a dip in an uptrend). Checked in that order: 2, then 1, then 3. In Regime 2, ⚠ counts the warning signs: 1 mild, 2 moderate, 3 or more strong. Blank = no regime. The SL rule column gives the stop that suits the regime, and Position size pre-selects it.</div>
         <div><b>Flags</b>: <b>div</b> RSI/MFI divergence; <b>squeeze</b> Bollinger bandwidth in its lowest decile; <b>×200</b> recent 200 DMA cross; <b>ST&lt;5d</b> new supertrend flip; <b>BO20 / BD20</b> 20-day breakout / breakdown; <b>new · Nd</b> recent listing with only N sessions of data, so the two 200 DMA checks are left out of T and its 200 DMA columns show –.</div>
       </div>
@@ -417,20 +418,38 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <span class="badge ${V.regime}" style="margin-left:6px">${V.regime}</span></div>
       <div class="row"><span>20-day average</span><span>${fmt(V.sma20)}</span></div>
       <div class="row"><span>Percentile in last year</span><span>${V.pct_rank_1y}%</span></div>
+      ${M.vrp ? `<div class="row"><span>Realised vol, Nifty (20d / 10d)</span><span>${fmt(M.vrp.rv20,1)} / ${M.vrp.rv10==null?'–':fmt(M.vrp.rv10,1)}</span></div>
+      <div class="row"><span>VIX minus realised (VRP)</span><b class="${M.vrp.spread>=1?'up':M.vrp.spread<=-1?'dn':''}" title="Implied volatility (India VIX) minus the volatility Nifty actually delivered over the last 20 sessions">${M.vrp.spread>0?'+':''}${fmt(M.vrp.spread,1)}</b></div>
+      <div class="none" style="font-size:12px">${esc(M.vrp.view)}. Positive favours option sellers, negative option buyers. A rule of thumb, not a signal.</div>` : ''}
       ${spark(V.spark, 260, 40).replace('class="sp"','class="fl"')}` : `<span class="none">Unavailable</span>`) + `</div>`;
 
     const O = M.options;
+    const EVS = M.events || [];
+    const evHtml = EVS.length ? `<div class="none" style="margin-top:10px;font-weight:600;font-size:12px">Event calendar (next ${EVS[EVS.length-1].days} days)</div>` +
+      EVS.map(e=>`<div class="row"><span>${esc(new Date(e.date+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'}))} <span class="none">${e.days===0?'today':e.days+'d'}</span></span><span style="white-space:normal;text-align:right;max-width:72%"${e.kind==='macro'?' class="dn"':''}>${esc(e.text)}</span></div>`).join('') +
+      `<div class="none" style="font-size:12px">Add your own dates in events.json in the repo. Results dates come from Yahoo and can be estimates.</div>` : '';
     h += `<div class="card"><h2>Nifty options${O?` · expiry ${O.expiry}`:''}</h2>` + (O ? `
       <div class="row"><span>PCR (this expiry)</span><span><b>${fmt(O.pcr_near)}</b> <span class="badge ${O.bias||'Balanced'}">${O.bias||'–'}</span></span></div>
       <div class="row"><span>PCR (all fetched expiries)</span><span>${fmt(O.pcr_all)}</span></div>
       <div class="row"><span>Support (max put OI)</span><span>${O.support??'–'}${O.support?` <span class="none">(${fmt((O.support/O.spot-1)*100,1)}%)</span>`:''}</span></div>
       <div class="row"><span>Resistance (max call OI)</span><span>${O.resistance??'–'}${O.resistance?` <span class="none">(+${fmt((O.resistance/O.spot-1)*100,1)}%)</span>`:''}</span></div>
       <div class="row"><span>Max pain</span><span>${O.max_pain??'–'}</span></div>
+      ${O.straddle ? `<div class="row"><span>ATM straddle (${O.straddle.strike}${O.straddle.dte==null?'':', '+O.straddle.dte+'d to expiry'})</span><span><b>₹${fmt(O.straddle.price,0)}</b> <span class="none">(±${fmt(O.straddle.pct,1)}%)</span></span></div>
+      <div class="row"><span>Expected range by expiry</span><b>${O.straddle.low} – ${O.straddle.high}</b></div>
+      ${O.straddle.iv_pts!=null?`<div class="row"><span>1σ move from ATM IV</span><span>±${O.straddle.iv_pts} pts</span></div>`:''}
+      <div class="none" style="font-size:12px">The straddle is what the options market charges for the move to expiry (about 0.8 of a 1σ move) and includes any event premium. Price outside the range is a surprise, not a certainty either way.</div>` : ''}
       <div class="row"><span>ATM implied vol</span><span>${fmt(O.atm_iv,1)}</span></div>
       <div class="row"><span>Today's OI change, put / call (lakh)</span><span><span class="up">${inr(O.put_oi_chg_lakh)}</span> / <span class="dn">${inr(O.call_oi_chg_lakh)}</span></span></div>
       ${(M.pcr_hist&&M.pcr_hist.length>1)?`<div class="none" style="font-size:12px;margin-top:6px">PCR history (${M.pcr_hist.length} days)</div>${spark(M.pcr_hist.map(x=>x.pcr),260,40).replace('class="sp"','class="fl"')}`:''}`
-      : `<span class="none">Unavailable today (see notes above)</span>`) + `</div>`;
+      : `<span class="none">Unavailable today (see notes above)</span>`) + evHtml + `</div>`;
 
+    const FF = M.fii_fut;
+    const futHtml = FF ? `<div class="none" style="margin-top:10px;font-weight:600;font-size:12px">FII index futures positions · ${esc(FF.date)}</div>
+      <div class="row"><span>Long / short contracts</span><span>${Number(FF.long).toLocaleString('en-IN')} / ${Number(FF.short).toLocaleString('en-IN')}</span></div>
+      <div class="row"><span>Long share of FII index futures</span><b class="${FF.pct_long>=60?'up':FF.pct_long<=30?'dn':''}">${fmt(FF.pct_long,1)}%</b></div>
+      <div class="row"><span>Net contracts (change on the day)</span><span><span class="${sign(FF.net)}">${inr(FF.net)}</span> <span class="${sign(FF.net_chg)}">(${FF.net_chg==null?'–':inr(FF.net_chg)})</span></span></div>
+      ${FF.recent.length>1?`<div class="none" style="font-size:12px">Net contracts, last ${FF.recent.length} days</div>${bars(FF.recent.map(x=>x.net))}`:''}
+      <div class="none" style="font-size:12px">Below about 30% long means FIIs are heavily short index futures (a crowded short can squeeze); above about 60% means mostly long. Rules of thumb. NSE publishes this once a day after the close.</div>` : '';
     const F = M.flows;
     h += `<div class="card"><h2>FII / DII net flows (₹ crore)${F?` · ${F.date}`:''}</h2>` + (F ? `
       <div class="row"><span>FII today</span><b class="${sign(F.fii)}">${inr(F.fii)}</b></div>
@@ -440,7 +459,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       <div class="none" style="font-size:12px;margin-top:6px">FII, last ${F.recent.length} sessions</div>${bars(F.recent.map(x=>x.fii))}
       <div class="none" style="font-size:12px">DII</div>${bars(F.recent.map(x=>x.dii))}
       ${F.n_days<20?`<div class="none" style="font-size:12px;margin-top:4px">History so far: ${F.n_days} day(s). NSE only publishes the latest day, so 5/20-session sums fill in as the script runs daily.</div>`:''}`
-      : `<span class="none">Unavailable today (see notes above)</span>`) + `</div>`;
+      : `<span class="none">Unavailable today (see notes above)</span>`) + futHtml + `</div>`;
     return h;
   }
 
@@ -541,9 +560,16 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       const bar = (lbl,v)=>`<div class="blabel"><span>${lbl}</span><b>${fmt(v,0)}%</b></div><div class="bar"><i style="width:${v}%"></i></div>`;
       const tot = B.bullish+B.neutral+B.bearish || 1;
       const a2050 = S.filter(s=>s.ma_20_50>0).length, g = S.filter(s=>s.ma_50_200>0).length;
+      const A = u.align;
+      const alignHtml = A && A.verdict ? `<div class="none" style="font-size:12px;margin:10px 0 4px;font-weight:600">Heavyweights and Bank Nifty</div>
+        <div class="row"><span>${esc(u.name)} trend</span><span class="badge ${A.index_label}">${A.index_label}</span></div>
+        ${A.bank?`<div class="row"><span>Bank Nifty</span><span><span class="badge ${A.bank.label}">${A.bank.label}</span> <span class="${sign(A.bank.chg1d)}">${A.bank.chg1d>0?'+':''}${fmt(A.bank.chg1d)}%</span>${A.bank.above50?'':' <span class="none">below 50 DMA</span>'}</span></div>`:''}
+        ${A.heavy.length?`<div class="row"><span>Top ${A.heavy.length} by market cap, Bullish</span><b>${A.n_bull} of ${A.heavy.length}</b></div>
+        <div style="margin:4px 0;line-height:2">${A.heavy.map(x=>`<span class="badge ${x.label}" title="${esc(x.label)}, ${x.chg>0?'+':''}${fmt(x.chg)}% today${x.a50?'':', below its 50 DMA'}">${esc(x.s)}</span>`).join(' ')}</div>`:''}
+        <div style="margin-top:4px"><b>${esc(A.verdict)}</b></div>` : '';
       top += `<div class="card"><h2>Breadth (${B.n} stocks)</h2>
         ${bar('Above 50 DMA',B.above50)}${bar('Above 200 DMA',B.above200)}${bar('Supertrend up',B.st_up)}${bar('ADX ≥ 25 (trending)',B.adx_trending)}
-        ${bar('20 DMA above 50 DMA',a2050/B.n*100)}${bar('50 DMA above 200 DMA',g/B.n*100)}</div>
+        ${bar('20 DMA above 50 DMA',a2050/B.n*100)}${bar('50 DMA above 200 DMA',g/B.n*100)}${alignHtml}</div>
         <div class="card"><h2>Trend labels</h2>
         <div class="split"><i style="width:${B.bullish/tot*100}%;background:var(--bull)"></i><i style="width:${B.neutral/tot*100}%;background:var(--neu)"></i><i style="width:${B.bearish/tot*100}%;background:var(--bear)"></i></div>
         <div class="row"><span>Bullish</span><b class="up">${B.bullish}</b></div>

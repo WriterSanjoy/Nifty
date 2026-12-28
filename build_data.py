@@ -551,10 +551,34 @@ def _load_chain(s):
     raise RuntimeError(" | ".join(errs))
 
 
+def _straddle(rows, spot, expiry):
+    """ATM straddle of the nearest expiry: last price of the call plus the put at the strike closest to spot.
+    Returns (strike, straddle, days to expiry) or None. The straddle is the market's own price for 'how far can it move by expiry'."""
+    best = None
+    for d in rows:
+        ce, pe = d.get("CE"), d.get("PE")
+        if not ce or not pe:
+            continue
+        a, b = float(ce.get("lastPrice") or 0), float(pe.get("lastPrice") or 0)
+        if a <= 0 or b <= 0:
+            continue
+        k = float(d["strikePrice"])
+        if best is None or abs(k - spot) < abs(best[0] - spot):
+            best = (k, a + b)
+    if not best:
+        return None
+    try:
+        dte = (dt.datetime.strptime(expiry, "%d-%b-%Y").date() - now_ist().date()).days
+    except ValueError:
+        dte = None
+    return best[0], best[1], dte
+
+
 def fetch_option_summary(s):
     spot, data, expiries = _load_chain(s)
     near = expiries[0]
     n = _oi_summary([d for d in data if d["expiryDate"] == near], spot)
+    st = _straddle([d for d in data if d["expiryDate"] == near], spot, near)
     a = _oi_summary(data, spot)
     pcr = n["pcr"]
     bias = None if pcr is None else ("Put-heavy" if pcr >= 1.2 else ("Call-heavy" if pcr <= 0.8 else "Balanced"))
@@ -564,7 +588,10 @@ def fetch_option_summary(s):
         "pcr_near": rnd(pcr), "pcr_all": rnd(a["pcr"]), "bias": bias,
         "max_pain": n["max_pain"], "support": n["support"], "resistance": n["resistance"],
         "call_oi_chg_lakh": round(n["call_chg"] / 1e5, 1), "put_oi_chg_lakh": round(n["put_chg"] / 1e5, 1),
-        "atm_iv": rnd(n["atm_iv"], 1),
+        "atm_iv": rnd(n["atm_iv"], 1), "expiries": list(expiries[:3]),
+        "straddle": None if not st else {"strike": st[0], "price": round(st[1], 1), "dte": st[2],
+                                         "pct": round(st[1] / spot * 100, 2), "low": round(spot - st[1]), "high": round(spot + st[1]),
+                                         "iv_pts": None if not (n["atm_iv"] and st[2] is not None and st[2] >= 0) else round(spot * n["atm_iv"] / 100 * math.sqrt(max(st[2], 1) / 365))},
     }
 
 
@@ -580,6 +607,83 @@ def fetch_fii_dii(s):
     return out
 
 
+FII_FUT_URL = "https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_{}.csv"
+
+
+def parse_participant_oi(text):
+    """FII row of NSE's participant-wise open interest file -> {'long','short'} for index futures, or None."""
+    import csv
+    import io
+    rows = list(csv.reader(io.StringIO(text)))
+    for i, row in enumerate(rows):
+        if row and row[0].strip().lower().startswith("client type"):
+            head = [c.strip().lower() for c in row]
+            try:
+                il, is_ = head.index("future index long"), head.index("future index short")
+            except ValueError:
+                return None
+            for r in rows[i + 1:]:
+                if r and r[0].strip().upper() == "FII":
+                    num = lambda x: float(str(x).replace(",", "").strip())
+                    return {"long": num(r[il]), "short": num(r[is_])}
+    return None
+
+
+def fetch_fii_fut(s):
+    """Latest FII index-futures long and short contracts. NSE publishes one small CSV a day (after the close). Tries the last few weekdays."""
+    d = now_ist().date()
+    last_err = None
+    for _ in range(8):
+        if d.weekday() < 5:
+            try:
+                r = s.get(FII_FUT_URL.format(d.strftime("%d%m%Y")), timeout=20)
+                if r.status_code == 200:
+                    v = parse_participant_oi(r.text)
+                    if v:
+                        v["date"] = d.strftime("%Y-%m-%d")
+                        return v
+                last_err = f"HTTP {r.status_code}"
+            except Exception as e:
+                last_err = str(e)
+        d -= dt.timedelta(days=1)
+    raise RuntimeError(f"participant OI file not found ({last_err})")
+
+
+def fut_summary(hist):
+    days = sorted(k for k, v in hist.items() if "fut_long" in v)
+    if not days:
+        return None
+    g = lambda d: (hist[d]["fut_long"], hist[d]["fut_short"])
+    lo, sh = g(days[-1])
+    net = lambda d: g(d)[0] - g(d)[1]
+    return {"date": days[-1], "long": round(lo), "short": round(sh), "pct_long": round(100 * lo / (lo + sh), 1) if lo + sh else None,
+            "net": round(net(days[-1])), "net_chg": round(net(days[-1]) - net(days[-2])) if len(days) > 1 else None,
+            "n_days": len(days), "recent": [{"d": d, "net": round(net(d)), "pct": round(100 * g(d)[0] / (g(d)[0] + g(d)[1]), 1)} for d in days[-10:]]}
+
+
+def realized_vol(close, n):
+    """Annualised close-to-close volatility in %, over the last n sessions."""
+    if close is None or len(close) < n + 1:
+        return None
+    r = np.log(close.astype(float)).diff().dropna().tail(n)
+    return float(r.std(ddof=1) * math.sqrt(252) * 100)
+
+
+def vrp_stats(vix, nifty_close):
+    """Implied (India VIX) minus realised volatility of Nifty: the variance risk premium. Positive: options are priced above what the index has been moving."""
+    if not vix:
+        return None
+    rv20, rv10 = realized_vol(nifty_close, 20), realized_vol(nifty_close, 10)
+    if rv20 is None:
+        return None
+    sp = vix["value"] - rv20
+    view = ("Implied well above realised: option premiums are rich" if sp >= 4 else
+            "Implied above realised: premiums slightly rich" if sp >= 1 else
+            "About fair: implied and realised are close" if sp > -1 else
+            "Realised above implied: the market is moving more than options price in")
+    return {"rv20": round(rv20, 1), "rv10": None if rv10 is None else round(rv10, 1), "spread": round(sp, 1), "view": view}
+
+
 def load_history():
     try:
         with open(HISTORY_FILE) as f:
@@ -588,7 +692,7 @@ def load_history():
         return {}
 
 
-def update_history(hist, opts, flows, asof):
+def update_history(hist, opts, flows, asof, fut=None):
     if opts and asof:
         e = hist.setdefault(asof, {})
         for k in ("pcr_near", "pcr_all", "max_pain"):
@@ -596,6 +700,9 @@ def update_history(hist, opts, flows, asof):
     if flows:
         e = hist.setdefault(flows["date"], {})
         e["fii"], e["dii"] = flows["fii"], flows["dii"]
+    if fut:
+        e = hist.setdefault(fut["date"], {})
+        e["fut_long"], e["fut_short"] = fut["long"], fut["short"]
     for k in sorted(hist)[:-400]:
         del hist[k]
 
@@ -615,8 +722,10 @@ def flow_summary(hist):
 
 
 def build_market(data, asof):
-    errors, opts, flows = [], None, None
+    errors, opts, flows, fut = [], None, None, None
     vix = vix_stats(data.get(VIX_TICKER))
+    nd = data.get(INDEX_TICKER)
+    vrp = vrp_stats(vix, nd["Close"] if nd is not None else None)
     if vix is None:
         errors.append("India VIX unavailable")
     try:
@@ -633,16 +742,88 @@ def build_market(data, asof):
             flows = fetch_fii_dii(s)
         except Exception as e:
             errors.append(f"FII/DII failed: {e}")
+        try:
+            fut = fetch_fii_fut(s)
+        except Exception as e:
+            errors.append(f"FII index futures failed: {e}")
     hist = load_history()
-    update_history(hist, opts, flows, asof)
+    update_history(hist, opts, flows, asof, fut)
     with open(HISTORY_FILE, "w") as f:
         json.dump(hist, f, separators=(",", ":"))
     pdays = sorted(k for k, v in hist.items() if "pcr_near" in v)[-30:]
     return {
-        "vix": vix, "options": opts, "flows": flow_summary(hist),
+        "vix": vix, "vrp": vrp, "options": opts, "flows": flow_summary(hist), "fii_fut": fut_summary(hist),
         "pcr_hist": [{"d": d, "pcr": hist[d]["pcr_near"]} for d in pdays],
         "errors": errors,
     }
+
+
+# ------------------------------------------- heavyweights and Bank Nifty alignment, event calendar
+HEAVY_N = 8                                   # how many of the largest stocks (by market cap) count as the heavyweights
+HEAVY_FALLBACK = {"nifty50": ["RELIANCE", "HDFCBANK", "ICICIBANK", "INFY", "TCS", "BHARTIARL", "ITC", "LT"], "next50": []}   # used only when market caps are missing
+EVENTS_FILE = "events.json"                   # your own dates: [{"date": "2027-02-05", "text": "RBI policy decision"}]
+EVENT_WINDOW_DAYS = 45
+
+
+def build_alignment(universes, fund, data):
+    """Are the largest stocks and Bank Nifty on the same side as the index? Fills u['align'] for each universe."""
+    bank = analyze(data.get(BANK_TICKER)) if data.get(BANK_TICKER) is not None else None
+    for key, u in universes.items():
+        by = {r["symbol"]: r for r in u["stocks"]}
+        caps = sorted(((fund.get(sym) or {}).get("mcap") or 0, sym) for sym in by)
+        heavy = [sym for c, sym in reversed(caps) if c > 0][:HEAVY_N]
+        src = "largest by market cap"
+        if len(heavy) < HEAVY_N // 2:
+            heavy, src = [x for x in HEAVY_FALLBACK.get(key, []) if x in by], "fixed list (market caps unavailable)"
+        hv = [{"s": x, "label": by[x]["label"], "chg": by[x]["chg1d"], "a50": bool(by[x]["close"] > by[x]["sma50"])} for x in heavy]
+        nb = sum(1 for x in hv if x["label"] == "Bullish")
+        idx = u.get("index")
+        il = idx["label"] if idx else None
+        bl = bank["label"] if bank else None
+        share = nb / len(hv) if hv else None
+        if il is None:
+            verdict = None
+        elif il == "Bullish" and (share is None or share >= 0.6) and bl in (None, "Bullish"):
+            verdict = "Aligned bullish: the index, the heavyweights and Bank Nifty agree"
+        elif il == "Bullish":
+            verdict = "Narrow strength: the index is Bullish but " + ("the heavyweights" if share is not None and share < 0.6 else "Bank Nifty") + " do not confirm it"
+        elif il == "Bearish" and (share is None or share <= 0.4) and bl in (None, "Bearish"):
+            verdict = "Aligned bearish: the index, the heavyweights and Bank Nifty agree"
+        elif il == "Bearish" and share is not None and share >= 0.6:
+            verdict = "Heavyweights are stronger than the index: a base may be forming"
+        else:
+            verdict = "Mixed: no clear lead from the heavyweights or Bank Nifty"
+        u["align"] = {"heavy": hv, "heavy_src": src, "n_bull": nb, "index_label": il, "verdict": verdict,
+                      "bank": None if not bank else {"label": bl, "chg1d": bank["chg1d"], "above50": bool(bank["close"] > bank["sma50"]), "rsi": bank["rsi"]}}
+
+
+def build_events(opts, fund, universes, today):
+    """Soonest-first list of dates that can move the index: Nifty expiries, results of the heavyweights, and your own events.json."""
+    ev = []
+    for e in ((opts or {}).get("expiries") or [])[:2]:
+        try:
+            d = dt.datetime.strptime(e, "%d-%b-%Y").date()
+            ev.append((d, "Nifty option expiry", "expiry"))
+        except ValueError:
+            pass
+    heavy = {x["s"] for u in universes.values() for x in (u.get("align") or {}).get("heavy", [])}
+    res = {}
+    for sym in sorted(heavy):
+        v = (fund.get(sym) or {}).get("next_results")
+        if v:
+            try:
+                res.setdefault(dt.date.fromisoformat(v), []).append(sym)
+            except ValueError:
+                pass
+    for d, syms in res.items():                       # one line per date, so a results season does not push out the macro dates
+        ev.append((d, "Results: " + ", ".join(syms) + " (Yahoo date: check)", "results"))
+    for x in (_load_json(EVENTS_FILE) or []):
+        try:
+            ev.append((dt.date.fromisoformat(x["date"]), str(x["text"]), "macro"))
+        except Exception:
+            pass
+    out = [{"date": d.isoformat(), "days": (d - today).days, "text": t, "kind": k} for d, t, k in sorted(ev) if 0 <= (d - today).days <= EVENT_WINDOW_DAYS]
+    return out[:10]
 
 
 # ------------------------------------------------------------- hourly (1H)
@@ -1358,7 +1539,7 @@ def _one_fund(sym):
     return {"eps": _num(info.get("trailingEps")), "bvps": _num(info.get("bookValue")),
             "pe": _num(info.get("trailingPE")), "fpe": _num(info.get("forwardPE")),
             "pb": _num(info.get("priceToBook")), "feps": _num(info.get("forwardEps")),
-            "sector": info.get("sector") or None,
+            "sector": info.get("sector") or None, "mcap": _num(info.get("marketCap")),
             "next_results": _epoch_date(info.get("earningsTimestampStart") or info.get("earningsTimestamp")),
             "ex_div": _epoch_date(info.get("exDividendDate"))}
 
@@ -1384,7 +1565,7 @@ def load_fundamentals(symbols, stamp, fetch=None, workers=6):
         try:
             age = dt.datetime.strptime(stamp, "%Y-%m-%d %H:%M") - dt.datetime.strptime(fetched, "%Y-%m-%d %H:%M")
             fresh = (age < dt.timedelta(hours=FUND_MAX_AGE_H) and all(s in data for s in symbols)
-                     and all("sector" in data[s] for s in symbols))     # an older cache without sector/event dates is refetched once
+                     and all("sector" in data[s] and "mcap" in data[s] for s in symbols))     # an older cache without sector/event dates/market cap is refetched once
         except ValueError:
             pass
     if fresh:
@@ -1911,6 +2092,10 @@ def main():
         warnings.append(fnote)
     for u in universes.values():
         apply_fundamentals(u["stocks"], fund)
+    try:
+        build_alignment(universes, fund, data)
+    except Exception as e:
+        warnings.append(f"Heavyweight alignment not updated: {e}")
     if asof and not (fnote and "could not be refreshed" in fnote):
         try:
             append_fund_history(universes, asof)
@@ -2021,6 +2206,11 @@ def main():
         "strip": strip,
         "market": build_market(data, asof),
     }
+    try:
+        out["market"]["events"] = build_events(out["market"].get("options"), fund, universes, now_ist().date())
+    except Exception as e:
+        out["market"]["events"] = []
+        warnings.append(f"Event calendar not updated: {e}")
     with open("data.json", "w") as f:
         json.dump(out, f, separators=(",", ":"))
     with open("data.js", "w") as f:           # lets index.html work when opened from disk
