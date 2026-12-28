@@ -18,6 +18,7 @@ on:
       - build_data.py
       - requirements.txt
       - README.md
+      - events.json
       - .github/workflows/refresh.yml
 permissions:
   contents: write
