@@ -1290,7 +1290,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['profit','Plan to close early at 70-80% of the maximum credit (the 75% TP level)'],
     ['stop','Exit rule accepted: leave if a 1H or 4H candle closes across the 21 EMA, or the SL is hit. Do not hold a breached spread for an expiry rescue'],
     ['phys','Stocks only: square off 3-4 trading days before monthly expiry (physical settlement)']];
-  let CK = {sym:'NIFTY', mode:'weekly', dir:'auto', risk:15000, lot:65, width:300, credit:65, vix:'', hold:'', ck:{}};
+  let CK = {sym:'NIFTY', mode:'weekly', dir:'auto', risk:15000, lot:65, width:300, credit:65, vix:'', hold:'', heavy:'', ck:{}};
   try{ Object.assign(CK, JSON.parse(localStorage.getItem(CK_KEY)||'{}')); }catch(e){}
   const ckSave = () => { try{ localStorage.setItem(CK_KEY, JSON.stringify(CK)); }catch(e){} };
   const CK_ST = {ok:['✓','color:var(--bull)'], warn:['!','color:var(--neu)'], bad:['✗','color:var(--bear)'], info:['i','color:var(--muted)']};
@@ -1335,10 +1335,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     g.push({t:'1 · Technical alignment', items:g1});
     // Gate 2 (always the Nifty 50 index, heavyweights and Bank Nifty)
     const g2 = [];
-    if(A && A.heavy && A.heavy.length){
-      const lab = side>=0 ? 'Bullish' : 'Bearish', agree = A.heavy.filter(x=>x.label===(side<0?'Bearish':'Bullish')).length, need = Math.ceil(A.heavy.length*5/8);
-      g2.push(side===0 ? it('info','Heavyweights', `${A.n_bull} of ${A.heavy.length} largest stocks Bullish`)
-        : it(agree>=need?'ok':'bad','Heavyweights', `${agree} of ${A.heavy.length} largest stocks are ${lab} (needs ${need}). Avoid chasing narrow-strength moves`));
+    let HV = (A && A.heavy) ? A.heavy : [];
+    const ownH = parseSyms(CK.heavy||'');
+    if(ownH.length) HV = ownH.map(x=>{ const l = LOOK[x]; return l && l.d ? {s:x, label:l.d.label} : null; }).filter(Boolean);
+    if(HV.length){
+      const want = side<0 ? 'Bearish' : 'Bullish', agree = HV.filter(x=>x.label===want).length, need = Math.ceil(HV.length*5/8);
+      const lst = HV.map(x=>`${esc(x.s)} ${x.label==='Bullish'?'▲':x.label==='Bearish'?'▼':'•'}`).join(', ');
+      const src = ownH.length ? 'your list' : 'largest by market cap';
+      g2.push(side===0 ? it('info','Heavyweights', `${HV.filter(x=>x.label==='Bullish').length} of ${HV.length} Bullish (${src}): ${lst}`)
+        : it(agree>=need?'ok':'bad','Heavyweights', `${agree} of ${HV.length} are ${want} (needs ${need}; ${src}). ${lst}. Avoid chasing narrow-strength moves`));
     } else g2.push(it('info','Heavyweights','not in this build yet'));
     if(A && A.bank){
       const bl = A.bank.label, opp = (side>0 && bl==='Bearish') || (side<0 && bl==='Bullish');
@@ -1363,11 +1368,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     // Gate 5
     const g5 = [], sides = side>0 ? ['put'] : side<0 ? ['call'] : ['put','call'];
     const rd = (x,d) => isIdx ? (d==='dn'?Math.floor(x/50)*50:Math.ceil(x/50)*50) : Math.round(x*10)/10;
-    const strikes = {}, ST_ = O && O.straddle;
+    const strikes = {};
+    let ST_ = O && O.straddle, rngNote = 'nearest expiry straddle';
+    if(monthly && O && O.atm_iv && O.spot){ const sg = O.spot*O.atm_iv/100*Math.sqrt(30/365); ST_ = {low:Math.round(O.spot-sg), high:Math.round(O.spot+sg), dte:30}; rngNote = '1σ over 30 days from ATM IV'; }
     sides.forEach(sd=>{
       const raw = sd==='put' ? close-mult*atr : close+mult*atr, k = rd(raw, sd==='put'?'dn':'up'); strikes[sd] = k;
       g5.push(it('info',`Short ${sd==='put'?'PE':'CE'} (${mult} x 1D ATR ${monthly?'monthly':'weekly'}${hiVix?', high VIX':''})`, `${num0(k)}`+(isIdx?'':' (round to the nearest listed strike, further OTM if in doubt)')));
-      if(isIdx && ST_){ const ok = sd==='put' ? k<ST_.low : k>ST_.high; g5.push(it(ok?'ok':'bad','Outside the expected move', `Straddle range ${num0(ST_.low)} to ${num0(ST_.high)} (${ST_.dte==null?'':ST_.dte+'d, '}nearest expiry): the ${sd==='put'?'PE':'CE'} at ${num0(k)} is ${ok?'outside it':'inside it'}`)); }
+      if(isIdx && ST_){ const ok = sd==='put' ? k<ST_.low : k>ST_.high; g5.push(it(ok?'ok':'bad','Outside the expected move', `Expected range ${num0(ST_.low)} to ${num0(ST_.high)} (${rngNote}${ST_.dte==null?'':', '+ST_.dte+'d'}): the ${sd==='put'?'PE':'CE'} at ${num0(k)} is ${ok?'outside it':'inside it'}`)); }
       if(isIdx && O){ const wall = sd==='put' ? O.support : O.resistance; if(wall!=null){ const ok = sd==='put' ? k<=wall : k>=wall; g5.push(it(ok?'ok':'warn','Open-interest wall', `Biggest ${sd==='put'?'put':'call'} OI is at ${num0(wall)}: the short strike is ${ok?'at or beyond it':'in front of it, so it is not protected by the wall'}`)); } }
     });
     if(isIdx){ g5.push(it('info','Protection leg', sides.map(sd=>`${sd==='put'?'PE':'CE'} ${num0(sd==='put'?strikes.put-300:strikes.call+300)} (300 points further OTM)`).join(', '))); }
@@ -1378,6 +1385,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const g6 = [];
     if(side!==0) g6.push(it('info','Levels on the spot price', `SL ${fmt(sl)} · 50% TP ${fmt(tp50)} · 75% TP ${fmt(tp75)} · 21 EMA ${fmt(ema)} (1 ATR = ${fmt(atr)})`));
     else g6.push(it('info','Levels', `Iron Condor edges ${num0(strikes.put)} / ${num0(strikes.call)}. Close the tested side at once if ADX turns BULL or BEAR and an arrow fires`));
+    if(side!==0){
+      [['4H','rd_ema4h','rd_c4h'],['1H','rd_ema1h','rd_c1h']].forEach(([k,e,c])=>{ if(r[e]!=null){ const across = side>0 ? r[c]<r[e] : r[c]>r[e];
+        g6.push(it(across?'bad':'ok',`${k} close vs ${k} 21 EMA (your exit rule)`, `Last ${k} close ${fmt(r[c])} is ${across?'across':'on the right side of'} the ${k} 21 EMA ${fmt(r[e])}`+(across?': the exit rule is already triggered, so a new entry would start inside it':''))); } });
+    }
     g.push({t:'6 · Execution and exit discipline', items:g6, manual:true});
     // summary
     let bad=0, warn=0; g.forEach(x=>x.items.forEach(i=>{ if(i.st==='bad') bad++; else if(i.st==='warn') warn++; }));
@@ -1386,7 +1397,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const verdict = (dir==='chop' && !adxFlat) ? ['WAIT','warn','Sideways outlook and ADX is not flat: no clear setup'] : bad ? ['NO-GO','bad', `${bad} check${bad>1?'s':''} failing`+(warn?` and ${warn} warning${warn>1?'s':''}`:'')] : warn ? ['CAUTION','warn', `${warn} warning${warn>1?'s':''}: read them before deciding`] : ['GO','ok','every automatic check passes'];
     // lots (index only: uses the lot size and spread inputs)
     let lots = null;
-    if(+CK.lot>0 && +CK.width>+CK.credit){ const per = (+CK.width - +CK.credit)*+CK.lot, n = Math.max(1, Math.floor(+CK.risk/per)); lots = {n, qty:n*CK.lot, risk:n*per, over: n*per>+CK.risk}; }
+    if(+CK.lot>0 && +CK.width>+CK.credit){ const per = (+CK.width - +CK.credit)*+CK.lot, n = Math.max(1, Math.floor(+CK.risk/per)); lots = {n, qty:n*CK.lot, risk:n*per, over: n*per>+CK.risk, profit:n*(+CK.credit)*+CK.lot, be:(+CK.width - +CK.credit)/+CK.width*100}; }
     return {name, r, dir, auto, strategy, verdict, g, bad, warn, lots, mult, hold, mode: monthly?'Monthly':'Weekly', sl, tp50, tp75};
   }
 
@@ -1396,7 +1407,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const m = checkModel();
     const opts = Object.keys(LOOK).sort().map(x=>`<option value="${esc(x)}">`).join('');
     let h = `<div class="card wide"><h2>Pre-trade check</h2>
-      <p class="none" style="margin-top:0">Your 60-second routine as a card: each line that the dashboard can verify is ticked for you (<b style="color:var(--bull)">✓</b> pass, <b style="color:var(--neu)">!</b> warning, <b style="color:var(--bear)">✗</b> failing); the rest you tick yourself. It checks the rules you wrote, not whether they are right, and it is not advice.</p>
+      <p class="none" style="margin-top:0">Your 60-second routine as a card: each line that the dashboard can verify is ticked for you (<b style="color:var(--bull)">✓</b> pass, <b style="color:var(--neu)">!</b> warning, <b style="color:var(--bear)">✗</b> failing); the rest you tick yourself. It applies the rules you wrote; whether they pay is measured separately (the Nifty inputs are logged daily and review_check.py scores them after a few weeks). Not advice.</p>
       <div class="form">
         <label>Instrument<input id="ck-sym" list="ck-dl" value="${esc(CK.sym==='NIFTY'?'NIFTY':CK.sym)}" autocomplete="off" placeholder="NIFTY or a stock"></label><datalist id="ck-dl"><option value="NIFTY">${opts}</datalist>
         <label>Expiry type<select id="ck-mode"><option value="weekly" ${CK.mode==='weekly'?'selected':''}>Weekly (7-14 DTE): 2.0 x ATR</option><option value="monthly" ${CK.mode==='monthly'?'selected':''}>Monthly (30 DTE): 3.5 x ATR</option></select></label>
@@ -1407,6 +1418,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <label>Lot size (Nifty 65)<input id="ck-lot" type="number" min="0" value="${esc(CK.lot)}"></label>
         <label>Spread width, points<input id="ck-width" type="number" min="0" value="${esc(CK.width)}"></label>
         <label>Net credit, points<input id="ck-credit" type="number" min="0" value="${esc(CK.credit)}"></label>
+        <label>Your heavyweights (blank = the 8 largest)<input id="ck-heavy" value="${esc(CK.heavy||'')}" placeholder="RELIANCE, HDFCBANK, ICICIBANK, ..."></label>
       </div></div>`;
     if(m.err){ body.innerHTML = h + `<div class="card wide"><span class="none">${m.err}</span></div>`; wireCheck(); return; }
     const V = m.verdict, vcol = V[1]==='ok'?'var(--bull)':V[1]==='bad'?'var(--bear)':'var(--neu)', vbg = V[1]==='ok'?'var(--bull-bg)':V[1]==='bad'?'var(--bear-bg)':'var(--neu-bg)';
@@ -1419,14 +1431,16 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       h += `</div>`;
     });
     h += `</div>`;
-    if(m.lots) h += `<div class="card wide"><h2>Size</h2><div class="row"><span>Lots for a max risk of ₹${num0(CK.risk)} (spread ${num0(CK.width)} pts, credit ${num0(CK.credit)} pts, lot ${num0(CK.lot)})</span><b>${m.lots.n} lot${m.lots.n>1?'s':''} · ${num0(m.lots.qty)} qty · risk ₹${num0(m.lots.risk)}</b></div>${m.lots.over?'<div class="none" style="color:var(--bear)">One lot already risks more than your limit: reduce the width or skip the trade.</div>':''}<div class="none" style="font-size:12px;margin-top:4px">Maximum loss = (width - credit) x lot size, as in your Pine script. For a stock, enter its own lot size.</div></div>`;
+    if(m.lots) h += `<div class="card wide"><h2>Size</h2><div class="row"><span>Lots for a max risk of ₹${num0(CK.risk)} (spread ${num0(CK.width)} pts, credit ${num0(CK.credit)} pts, lot ${num0(CK.lot)})</span><b>${m.lots.n} lot${m.lots.n>1?'s':''} · ${num0(m.lots.qty)} qty · risk ₹${num0(m.lots.risk)}</b></div>${m.lots.over?'<div class="none" style="color:var(--bear)">One lot already risks more than your limit: reduce the width or skip the trade.</div>':''}<div class="row"><span>Maximum profit (the credit) / maximum loss</span><b>₹${num0(m.lots.profit)} / ₹${num0(m.lots.risk)}</b></div>
+      <div class="row"><span>Win rate needed just to break even</span><b class="${m.lots.be>80?'dn':''}">${fmt(m.lots.be,0)}%</b></div>
+      <div class="none" style="font-size:12px;margin-top:4px">A short strike near 0.17 delta finishes out of the money roughly 80-85% of the time on paper, before slippage, costs and early stop-outs. When the break-even win rate is near or above that, the trade has little margin: a bigger credit or a narrower width improves it. Maximum loss = (width - credit) x lot size, as in your Pine script. For a stock, enter its own lot size.</div></div>`;
     body.innerHTML = h; wireCheck();
   }
   function wireCheck(){
     const b = $('#check-body'), get = id => document.getElementById(id);
     const upd = () => { CK.sym = normSym(get('ck-sym').value)||'NIFTY'; CK.mode = get('ck-mode').value; CK.dir = get('ck-dir').value; CK.vix = get('ck-vix').value; CK.hold = get('ck-hold').value;
-      CK.risk = +get('ck-risk').value; CK.lot = +get('ck-lot').value; CK.width = +get('ck-width').value; CK.credit = +get('ck-credit').value; ckSave(); renderCheck(); };
-    ['ck-sym','ck-mode','ck-dir','ck-vix','ck-hold','ck-risk','ck-lot','ck-width','ck-credit'].forEach(id=>get(id).onchange = upd);
+      CK.risk = +get('ck-risk').value; CK.lot = +get('ck-lot').value; CK.width = +get('ck-width').value; CK.credit = +get('ck-credit').value; CK.heavy = get('ck-heavy').value; ckSave(); renderCheck(); };
+    ['ck-sym','ck-mode','ck-dir','ck-vix','ck-hold','ck-risk','ck-lot','ck-width','ck-credit','ck-heavy'].forEach(id=>get(id).onchange = upd);
     b.querySelectorAll('input[data-ck]').forEach(c=>c.onchange = ()=>{ CK.ck[c.dataset.ck] = c.checked; ckSave(); renderCheck(); });
     const rs = get('ck-reset'); if(rs) rs.onclick = ()=>{ CK.ck = {}; ckSave(); renderCheck(); };
   }

@@ -1277,6 +1277,8 @@ RADAR = dict(adx_thr=25, rsi_hi=52, rsi_lo=48, mfi_hi=52, mfi_lo=48, fisher_len=
              bull_at=20, strong_at=50, arrow_at=3, atr_mult=2.0, atr_mult_vix=2.5, vix_high=20.0, m30_period="30d")
 RADAR_W = (("15m", 0.05), ("30m", 0.05), ("1H", 0.10), ("4H", 0.25), ("1D", 0.30), ("1W", 0.25))
 _RADAR_CACHE = {}
+NIFTY_LOG = "nifty_check_log.csv"          # one row a day for the Nifty index: the inputs of the Pre-trade check, so review_check.py can test them later
+NIFTY_LOG_COLS = ["asof", "close", "atr", "bias", "n15", "n30", "n1h", "n4h", "n1d", "n1w", "vix"]
 RADAR_LOG = "radar_log.csv"
 RADAR_LOG_COLS = ["asof", "symbol", "universe", "bias", "arrow", "action"]
 
@@ -1401,6 +1403,11 @@ def radar_fill(r, frames, vix):
             "Range" if (ax4 == 0 and ax1 == 0) else "No setup")
     mult = RADAR["atr_mult_vix"] if (vix is not None and vix >= RADAR["vix_high"]) else RADAR["atr_mult"]
     atr_abs = r.get("atr_abs") or close * (r.get("atr_pct") or 2) / 100
+    for k in ("1H", "4H"):                                    # the exit rule is "a 1H or 4H candle closes across the 21 EMA": keep both levels
+        f = frames.get(k)
+        if f is not None and len(f) > RADAR["ema"]:
+            r["rd_ema" + k.lower()] = round(float(f["Close"].ewm(span=RADAR["ema"], adjust=False).mean().iloc[-1]), 2)
+            r["rd_c" + k.lower()] = round(float(f["Close"].iloc[-1]), 2)
     r.update(rd_bias=bias, rd_verdict=radar_verdict(bias), rd_tf={k: tfs[k] for k, _ in RADAR_W}, rd_arrow=arrow, rd_lean=lean,
              rd_stop=round(close - mult * atr_abs, 2), rd_mult=mult, rd_miss=miss, rd_ema=None if ema is None else round(ema, 2))
     return tfs
@@ -1433,6 +1440,13 @@ def build_radar(universes, uni, data, asof, folder="."):
             lines.append(",".join([asof, r["symbol"], key, str(r["rd_bias"]), str(r["rd_arrow"]), (r.get("act") or "").replace(",", ";")]))
     if asof:
         _replace_rows(os.path.join(folder, RADAR_LOG), ",".join(RADAR_LOG_COLS), asof, lines)
+        first = next(iter(universes.values()), None)
+        ix = first.get("index") if first else None
+        if ix and ix.get("rd_tf"):
+            nets = [("" if (ix["rd_tf"].get(k) is None) else str(ix["rd_tf"][k][4])) for k in ("15m", "30m", "1H", "4H", "1D", "1W")]
+            atr = ix.get("atr_abs") or ix["close"] * (ix.get("atr_pct") or 1) / 100
+            _replace_rows(os.path.join(folder, NIFTY_LOG), ",".join(NIFTY_LOG_COLS), asof,
+                          [",".join([asof, str(ix["close"]), f"{atr:.2f}", str(ix["rd_bias"])] + nets + ["" if vix is None else f"{vix:.2f}"])])
     have = {k: sum(1 for t in tick if src.get(t) is not None) for k, src in (("15m", md), ("30m", m30), ("1H", hd))}
     return {"vix": vix, "stocks": got, "have": have}
 

@@ -597,3 +597,12 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 - Moving averages can read about 0.3% to 0.5% lower than your TradingView chart, because Yahoo's history is adjusted for dividends and TradingView's default is not.
 - Yahoo's hourly volume for the first bar of the day is often zero.
 - Yahoo's 15-minute and hourly bars can be published a few minutes late: refresh at :20, not on the hour.
+
+### Pre-trade check: visibility upgrades and how the rules are measured
+
+- **Monthly mode** now uses a 1σ range from ATM implied volatility over 30 days (the nearest-expiry straddle only fits weekly trades).
+- **Heavyweights** lists every stock with ▲ / ▼ / •. You can type your own list (for example your fixed eight) in the "Your heavyweights" box; blank uses the 8 largest by market cap.
+- **Exit rule** (Gate 6): the card compares the last 1H and 4H close with their 21 EMA and warns if a new entry would start already across it.
+- **Size card** shows maximum profit, maximum loss and the win rate needed to break even. A short strike near 0.17 delta wins roughly 80-85% on paper, so a break-even above about 80% leaves little margin.
+- **Are the rules any good?** Each build appends one row for the Nifty index to `nifty_check_log.csv`. After a few weeks run `python3 review_check.py`: for each logged day it asks whether Nifty later reached the strike distance (2.0 x ATR over 5 days weekly, 3.5 x over 21 days monthly) and prints breach rates by outlook bucket (bull, sideways, bear) into `check_review.csv`. Small samples are noisy, so read it as evidence building up, not proof. Only daily data is used, because intraday history is too short.
+- **Stocks and other indexes:** the check works for any Nifty 50 / Next 50 stock (type the symbol; enter its lot size; no option chain data for stocks, so no straddle or OI wall; gates 2-4 still read Nifty). Bank Nifty, FinNifty, Midcap Nifty and Sensex are not covered yet.

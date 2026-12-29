@@ -1158,6 +1158,15 @@ python build_data.py
 <li>Moving averages can read about 0.3% to 0.5% lower than your TradingView chart, because Yahoo's history is adjusted for dividends and TradingView's default is not.</li>
 <li>Yahoo's hourly volume for the first bar of the day is often zero.</li>
 <li>Yahoo's 15-minute and hourly bars can be published a few minutes late: refresh at :20, not on the hour.</li>
+</ul>
+<h3 id="pre-trade-check-visibility-upgrades-and-how-the-rules-are-measured">Pre-trade check: visibility upgrades and how the rules are measured</h3>
+<ul>
+<li><strong>Monthly mode</strong> now uses a 1σ range from ATM implied volatility over 30 days (the nearest-expiry straddle only fits weekly trades).</li>
+<li><strong>Heavyweights</strong> lists every stock with ▲ / ▼ / •. You can type your own list (for example your fixed eight) in the "Your heavyweights" box; blank uses the 8 largest by market cap.</li>
+<li><strong>Exit rule</strong> (Gate 6): the card compares the last 1H and 4H close with their 21 EMA and warns if a new entry would start already across it.</li>
+<li><strong>Size card</strong> shows maximum profit, maximum loss and the win rate needed to break even. A short strike near 0.17 delta wins roughly 80-85% on paper, so a break-even above about 80% leaves little margin.</li>
+<li><strong>Are the rules any good?</strong> Each build appends one row for the Nifty index to <code>nifty_check_log.csv</code>. After a few weeks run <code>python3 review_check.py</code>: for each logged day it asks whether Nifty later reached the strike distance (2.0 x ATR over 5 days weekly, 3.5 x over 21 days monthly) and prints breach rates by outlook bucket (bull, sideways, bear) into <code>check_review.csv</code>. Small samples are noisy, so read it as evidence building up, not proof. Only daily data is used, because intraday history is too short.</li>
+<li><strong>Stocks and other indexes:</strong> the check works for any Nifty 50 / Next 50 stock (type the symbol; enter its lot size; no option chain data for stocks, so no straddle or OI wall; gates 2-4 still read Nifty). Bank Nifty, FinNifty, Midcap Nifty and Sensex are not covered yet.</li>
 </ul></article></div>
 <script>
 (function(){
