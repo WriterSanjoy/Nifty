@@ -1290,7 +1290,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     ['profit','Plan to close early at 70-80% of the maximum credit (the 75% TP level)'],
     ['stop','Exit rule accepted: leave if a 1H or 4H candle closes across the 21 EMA, or the SL is hit. Do not hold a breached spread for an expiry rescue'],
     ['phys','Stocks only: square off 3-4 trading days before monthly expiry (physical settlement)']];
-  let CK = {sym:'NIFTY', mode:'weekly', dir:'auto', risk:15000, lot:65, width:300, credit:65, vix:'', hold:'', heavy:'', ck:{}};
+  let CK = {sym:'NIFTY', mode:'weekly', dir:'auto', risk:15000, lot:65, width:300, credit:65, debit:125, vix:'', hold:'', heavy:'', ck:{}};
   try{ Object.assign(CK, JSON.parse(localStorage.getItem(CK_KEY)||'{}')); }catch(e){}
   const ckSave = () => { try{ localStorage.setItem(CK_KEY, JSON.stringify(CK)); }catch(e){} };
   const CK_ST = {ok:['✓','color:var(--bull)'], warn:['!','color:var(--neu)'], bad:['✗','color:var(--bear)'], info:['i','color:var(--muted)']};
@@ -1308,13 +1308,13 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const dir = CK.dir==='auto' ? auto : CK.dir;
     const close = r.close, ema = r.rd_ema, atr = r.atr_abs || close*(r.atr_pct||2)/100;
     const vixV = (CK.vix!=='' && +CK.vix>0) ? +CK.vix : (M.vix ? M.vix.value : null);
-    const hiVix = vixV!=null && vixV>=20;
+    const hiVix = vixV!=null && vixV>=20, lowVix = vixV!=null && vixV<=11.5;   // Pine v14.3: VIX <= 11.5 switches to debit spreads
     const monthly = CK.mode==='monthly';
     const mult = monthly ? (hiVix?4.0:3.5) : (hiVix?2.5:2.0);
     const hold = +CK.hold>0 ? +CK.hold : (monthly ? 30 : 10);
     const g = [], it = (st,label,text) => ({st,label,text});
     const side = dir==='bull' ? 1 : dir==='bear' ? -1 : 0;
-    const dname = dir==='bull' ? 'Bull Put Spread' : dir==='bear' ? 'Bear Call Spread' : null;
+    const dname = lowVix ? (dir==='bull' ? 'Bull Call Debit Spread' : dir==='bear' ? 'Bear Put Debit Spread' : null) : (dir==='bull' ? 'Bull Put Spread' : dir==='bear' ? 'Bear Call Spread' : null);
     // Gate 1
     const g1 = [];
     const pe = ema==null ? null : (close/ema-1)*100;
@@ -1332,6 +1332,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       : it(nw==null?'info':(nw*side>0?'ok':nw===0?'warn':'warn'),'1W trend', nw==null?'no weekly data': nw*side>0 ? `Weekly NET ${nw>0?'+':''}${nw}: agrees` : `Weekly NET ${nw>0?'+':''}${nw}: trading against the weekly. Use wider OTM strikes (~0.15-0.17 delta) and tighter stops`));
     const adxTxt = ['4H','1D'].map(k=>T[k]?(k+' '+(T[k][0]>0?'BULL':T[k][0]<0?'BEAR':'FLAT')):null).filter(Boolean).join(', ');
     g1.push(it('info','ADX state', adxTxt+(side===0?'. Both FLAT supports an Iron Condor':'. Directional spreads like ADX trending (25+)')));
+    if(side!==0 && atr>0){
+      const str_ = Math.abs(close-ema)/atr;
+      g1.push(it(str_>1.5?'warn':'ok','Stretch from the 21 EMA (Pine guard)', `${fmt(str_,1)} x 1D ATR from the 21 EMA (limit 1.5)`+(str_>1.5?`: overextended, your Pine says wait for a pullback to about ${num0(side>0?ema+0.25*atr:ema-0.25*atr)}`:'')));
+      const e50 = r.rd_ema50d, swh = r.rd_swh, swl = r.rd_swl, w = 0.6*atr;
+      if(e50!=null){ const near = side>0 ? (close<=e50 && e50-close<=w) : (close>=e50 && close-e50<=w);
+        g1.push(it(near?'warn':'ok','1D 50 EMA', `1D 50 EMA is ${num0(e50)}, close ${fmt(close,1)}`+(near?(side>0?': resistance within 0.6 ATR above, wait for a break':': support within 0.6 ATR below, do not chase'):': not within 0.6 ATR on the side that blocks this trade'))); }
+      if(side>0 && swh!=null){ const near = close<=swh && swh-close<=w; g1.push(it(near?'warn':'ok','1D swing high', `Last confirmed 1D swing high ${num0(swh)}`+(near?': within 0.6 ATR above, wait for a breakout':': not close above'))); }
+      if(side<0 && swl!=null){ const near = close>=swl && close-swl<=w; g1.push(it(near?'warn':'ok','1D swing low', `Last confirmed 1D swing low ${num0(swl)}`+(near?': within 0.6 ATR below, do not chase':': not close below'))); }
+    }
     g.push({t:'1 · Technical alignment', items:g1});
     // Gate 2 (always the Nifty 50 index, heavyweights and Bank Nifty)
     const g2 = [];
@@ -1353,9 +1362,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     g.push({t:'2 · Heavyweights and Bank Nifty', items:g2});
     // Gate 3
     const g3 = [];
-    if(vixV!=null) g3.push(it(vixV<11.5?'warn':vixV>20?'warn':'ok','India VIX'+(CK.vix!==''?' (your value)':''), `${fmt(vixV,2)}: ${vixV<11.5?'LOW, thin premiums. Wait for a pullback to the 21 EMA, or reduce size':vixV>20?'HIGH, short-strike buffer widens to '+mult+' x ATR':'IDEAL zone (11.5 to 20)'}`));
+    if(vixV!=null) g3.push(it(lowVix?'info':vixV>=20?'warn':'ok','India VIX'+(CK.vix!==''?' (your value)':''), `${fmt(vixV,2)}: ${lowVix?'LOW (11.5 or below): your Pine v14.3 switches to DEBIT mode, so this card builds a debit spread and does not suggest a credit spread or an Iron Condor':vixV>=20?'HIGH, short-strike buffer widens to '+mult+' x ATR':'IDEAL zone (11.5 to 20)'}`));
     else g3.push(it('info','India VIX','not available'));
     if(M.vrp && vixV!=null){ const sp = vixV - M.vrp.rv20; g3.push(it(sp>=0?'ok':'warn','Volatility risk premium', `VIX ${fmt(vixV,1)} minus 20-day realised ${fmt(M.vrp.rv20,1)} = ${sp>0?'+':''}${fmt(sp,1)}`+(sp>=0?': sellers are compensated':': realised is above implied, so sellers are not paid for the risk'))); }
+    if(M.vrp && O && O.atm_iv!=null){ const sp2 = O.atm_iv - M.vrp.rv20; g3.push(it(sp2>=0?'ok':'warn','ATM IV vs 20-day realised (VRP)', `ATM IV ${fmt(O.atm_iv,1)} minus realised ${fmt(M.vrp.rv20,1)} = ${sp2>0?'+':''}${fmt(sp2,1)}`+(sp2>=0?': the option you sell is priced above what Nifty has been moving': ': the option you sell is cheaper than recent movement, so the premium may not pay for the risk'))); }
     g.push({t:'3 · Volatility and pricing edge', items:g3});
     // Gate 4
     const g4 = [];
@@ -1366,7 +1376,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     g4.push(it(evs.length||own.length?'warn':'ok',`Events within ${hold} days`, (evs.length||own.length) ? evs.map(e=>`${esc(e.text)} (${e.days}d)`).concat(own).join('; ') : 'none in the calendar (check events.json is current)'));
     g.push({t:'4 · Positioning and events', items:g4});
     // Gate 5
-    const g5 = [], sides = side>0 ? ['put'] : side<0 ? ['call'] : ['put','call'];
+    const g5 = [], sides = lowVix ? [] : (side>0 ? ['put'] : side<0 ? ['call'] : ['put','call']);
     const rd = (x,d) => isIdx ? (d==='dn'?Math.floor(x/50)*50:Math.ceil(x/50)*50) : Math.round(x*10)/10;
     const strikes = {};
     let ST_ = O && O.straddle, rngNote = 'nearest expiry straddle';
@@ -1377,7 +1387,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
       if(isIdx && ST_){ const ok = sd==='put' ? k<ST_.low : k>ST_.high; g5.push(it(ok?'ok':'bad','Outside the expected move', `Expected range ${num0(ST_.low)} to ${num0(ST_.high)} (${rngNote}${ST_.dte==null?'':', '+ST_.dte+'d'}): the ${sd==='put'?'PE':'CE'} at ${num0(k)} is ${ok?'outside it':'inside it'}`)); }
       if(isIdx && O){ const wall = sd==='put' ? O.support : O.resistance; if(wall!=null){ const ok = sd==='put' ? k<=wall : k>=wall; g5.push(it(ok?'ok':'warn','Open-interest wall', `Biggest ${sd==='put'?'put':'call'} OI is at ${num0(wall)}: the short strike is ${ok?'at or beyond it':'in front of it, so it is not protected by the wall'}`)); } }
     });
-    if(isIdx){ g5.push(it('info','Protection leg', sides.map(sd=>`${sd==='put'?'PE':'CE'} ${num0(sd==='put'?strikes.put-300:strikes.call+300)} (300 points further OTM)`).join(', '))); }
+    const atmK = Math.round((O&&O.spot||close)/50)*50, wD = +CK.width||300;
+    if(lowVix){ g5.push(side===0 ? it('info','Debit mode','Low VIX and no clear direction: your Pine says avoid the Iron Condor and wait for a trend') : it('info', side>0?'Bull Call Debit':'Bear Put Debit', isIdx ? (side>0 ? `Buy ${num0(atmK)} CE / sell ${num0(atmK+wD)} CE` : `Buy ${num0(atmK)} PE / sell ${num0(atmK-wD)} PE`) : 'Buy the ATM option and sell one '+fmt(wD,1)+' points further out (stock: use your own width)'));
+      g5.push(it('info','Credit-spread checks skipped','The expected-move and OI-wall tests apply to a short credit strike. In debit mode you pay for the move, so check that the premium paid is below about a third of the width'));
+    } else if(isIdx){ g5.push(it('info','Protection leg', sides.map(sd=>`${sd==='put'?'PE':'CE'} ${num0(sd==='put'?strikes.put-300:strikes.call+300)} (300 points further OTM)`).join(', '))); }
     else g5.push(it('info','Protection leg', sides.map(sd=>`${sd==='put'?'PE':'CE'} about ${fmt(close*(sd==='put'?0.97:1.03),1)} to ${fmt(close*(sd==='put'?0.985:1.015),1)} (1.5% to 3% from spot, 1 to 2 strikes). Keep at least 40-50% of the short premium as net credit`).join('; ')));
     g.push({t:'5 · Strike selection and protection', items:g5});
     // Gate 6: levels plus manual ticks
@@ -1393,14 +1406,70 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     // summary
     let bad=0, warn=0; g.forEach(x=>x.items.forEach(i=>{ if(i.st==='bad') bad++; else if(i.st==='warn') warn++; }));
     const adxFlat = T['4H'] && T['1D'] && T['4H'][0]===0 && T['1D'][0]===0;
-    const strategy = dname || (adxFlat ? 'Iron Condor (or wait)' : 'Wait: no clear setup');
+    const strategy = dname || (lowVix ? 'Wait: low-VIX chop, no Iron Condor' : adxFlat ? 'Iron Condor (or wait)' : 'Wait: no clear setup');
     const verdict = (dir==='chop' && !adxFlat) ? ['WAIT','warn','Sideways outlook and ADX is not flat: no clear setup'] : bad ? ['NO-GO','bad', `${bad} check${bad>1?'s':''} failing`+(warn?` and ${warn} warning${warn>1?'s':''}`:'')] : warn ? ['CAUTION','warn', `${warn} warning${warn>1?'s':''}: read them before deciding`] : ['GO','ok','every automatic check passes'];
     // lots (index only: uses the lot size and spread inputs)
     let lots = null;
-    if(+CK.lot>0 && +CK.width>+CK.credit){ const per = (+CK.width - +CK.credit)*+CK.lot, n = Math.max(1, Math.floor(+CK.risk/per)); lots = {n, qty:n*CK.lot, risk:n*per, over: n*per>+CK.risk, profit:n*(+CK.credit)*+CK.lot, be:(+CK.width - +CK.credit)/+CK.width*100}; }
-    return {name, r, dir, auto, strategy, verdict, g, bad, warn, lots, mult, hold, mode: monthly?'Monthly':'Weekly', sl, tp50, tp75};
+    if(lowVix && +CK.lot>0 && +CK.width>+CK.debit && +CK.debit>0){ const per = (+CK.debit)*+CK.lot, n = Math.max(1, Math.floor(+CK.risk/per)); lots = {n, qty:n*CK.lot, risk:n*per, over: n*per>+CK.risk, profit:n*(+CK.width-+CK.debit)*+CK.lot, be:(+CK.debit)/+CK.width*100, debit:true}; }
+    else if(!lowVix && +CK.lot>0 && +CK.width>+CK.credit){ const per = (+CK.width - +CK.credit)*+CK.lot, n = Math.max(1, Math.floor(+CK.risk/per)); lots = {n, qty:n*CK.lot, risk:n*per, over: n*per>+CK.risk, profit:n*(+CK.credit)*+CK.lot, be:(+CK.width - +CK.credit)/+CK.width*100}; }
+    // gates cleared: no failing or warning line; gate 6 also needs every manual box ticked
+    const gate_ok = g.map(x=> x.manual ? (x.items.every(i=>i.st!=='bad'&&i.st!=='warn') && CK_MANUAL.every(y=>CK.ck[y[0]])) : x.items.every(i=>i.st!=='bad'&&i.st!=='warn'));
+    const gates = gate_ok.filter(Boolean).length;
+    // trade card (index only)
+    let tc = null;
+    const wantSides = lowVix ? (side>0 ? ['call'] : side<0 ? ['put'] : []) : (side>0 ? ['put'] : side<0 ? ['call'] : (adxFlat ? ['put','call'] : []));
+    if(isIdx && wantSides.length){
+      const Nn = x => { const t = 1/(1+0.2316419*Math.abs(x)), d = 0.3989423*Math.exp(-x*x/2), p = d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274)))); return x>0 ? 1-p : p; };
+      const spot = (O && O.spot) || close, iv = O && O.atm_iv ? O.atm_iv/100 : null, dte = monthly ? 30 : ((O && O.straddle && O.straddle.dte) || 7), T = Math.max(dte,1)/365;
+      const delta = (K,sd) => { if(!iv) return null; const d1 = (Math.log(spot/K)+(0.065+iv*iv/2)*T)/(iv*Math.sqrt(T)); return sd==='call' ? Nn(d1) : 1-Nn(d1); };
+      const legs = lowVix ? wantSides.map(sd=>{ const w = +CK.width||300; return {sd, k:atmK, lk: sd==='call'?atmK+w:atmK-w, why:'ATM (debit mode)', delta:null, debit:true}; }) : wantSides.map(sd=>{
+        const atrK = strikes[sd]; let k = atrK, why = `${mult} x 1D ATR`;
+        if(ST_){ const edge = sd==='call' ? Math.floor(ST_.high/50)*50+50 : Math.ceil(ST_.low/50)*50-50;
+          if(sd==='call' ? edge>k : edge<k){ k = edge; why = 'just outside the expected range'; } }
+        const wall = sd==='put' ? O && O.support : O && O.resistance;
+        if(wall!=null && (sd==='call' ? wall>k : wall<k) && Math.abs(wall-k)<=200){ k = wall; why = 'at the open-interest wall'; }
+        else if(wall!=null && (sd==='call' ? wall<=k : wall>=k)) why += ', beyond the OI wall';
+        const w = +CK.width||300, lk = sd==='call' ? k+w : k-w, dl = delta(k,sd);
+        return {sd, k, lk, why, delta: dl};
+      });
+      const lv = { '4H':[r.rd_ema4h, r.rd_c4h], '1H':[r.rd_ema1h, r.rd_c1h] };
+      let inval;
+      if(side!==0){ const dirTxt = side>0 ? 'below' : 'above'; inval = ['4H','1H'].filter(k=>lv[k][0]!=null).map(k=>`${k} closes ${dirTxt} ${num0(lv[k][0])}`);
+        inval = (inval.length ? 'Exit if a ' + inval.join(' or ').replace(/ closes/g,' candle closes') : 'Exit on a 1H/4H close across the 21 EMA') + `, or spot reaches ${num0(sl)} (stop)`; }
+      else inval = `Close the tested side if a 1H/4H candle closes beyond ${legs.map(l=>num0(l.k)).join(' or ')}`;
+      const opt = l => l.sd==='call'?'CE':'PE';
+      const nL = lots ? lots.n : 1, qty = lots ? lots.qty : (+CK.lot||0);
+      const orders = []; legs.forEach(l=> l.debit ? orders.push(`BUY ${num0(l.k)} ${opt(l)}`) : orders.push(`BUY ${num0(l.lk)} ${opt(l)}`)); legs.forEach(l=> l.debit ? orders.push(`SELL ${num0(l.lk)} ${opt(l)}`) : orders.push(`SELL ${num0(l.k)} ${opt(l)}`));
+      const sellTxt = legs.map(l=> l.debit ? `BUY ${num0(l.k)} ${opt(l)} + SELL ${num0(l.lk)} ${opt(l)}` : `SELL ${num0(l.k)} ${opt(l)} + BUY ${num0(l.lk)} ${opt(l)}`).join(' | ');
+      const expiry = monthly ? 'monthly expiry' : (O && O.expiry ? O.expiry : 'nearest weekly expiry');
+      const one = `${dname||'Iron Condor'} | ${sellTxt} | ${nL} lot${nL>1?'s':''} = ${num0(qty)} qty | ${lowVix?'max debit '+num0(CK.debit)+' pts':'credit '+num0(CK.credit)+'+ pts'} | ${inval.replace(/^Exit if /,'exit if ').replace(/^Close/,'close')} | ${gates}/6 gates | ${verdict[0]}`;
+      tc = {legs, inval, orders, one, expiry, nL, qty, sellTxt, spot};
+    }
+    return {name, r, dir, auto, strategy, verdict, g, bad, warn, lots, mult, hold, mode: monthly?'Monthly':'Weekly', sl, tp50, tp75, gates, gate_ok, tc, side, dname, isIdx, lowVix};
   }
 
+  function tradeCardHtml(m){
+    const hdr = `<h2>Today's trade card</h2>`;
+    const sc = `<b>${m.gates} of 6 gates clear</b> <span class="none">(${m.gate_ok.map((x,i)=>`${i+1}${x?'✓':'✗'}`).join(' ')}; a gate clears when none of its lines fails or warns, and gate 6 also needs all five boxes ticked)</span>`;
+    if(!m.isIdx) return `<div class="card wide">${hdr}${sc}<div class="none" style="margin-top:6px">The ready-to-copy spread is built for the Nifty index only (it needs the option chain for the OI walls and the straddle). For a stock, use the strike guide in gate 5 and read the strike off its own chain.</div></div>`;
+    if(!m.tc) return `<div class="card wide">${hdr}${sc}<div class="none" style="margin-top:6px">No spread today: ${esc(m.verdict[2])}.</div></div>`;
+    const t = m.tc, ok = m.verdict[0]==='GO', col = ok?'var(--bull)':m.verdict[1]==='bad'?'var(--bear)':'var(--neu)';
+    const dl = t.legs.map(l=> l.debit ? `${l.sd==='call'?'CE':'PE'} buy ${num0(l.k)} (ATM), sell ${num0(l.lk)}` : `${l.sd==='call'?'CE':'PE'} short ${num0(l.k)} (${esc(l.why)})`+(l.delta==null?'':`, about ${fmt(l.delta,2)} delta on flat ATM IV`)).join('; ');
+    const hiD = t.legs.some(l=>l.delta!=null && l.delta>0.20);
+    const txt = [ (ok?'':`NOT CLEARED (${m.verdict[0]}): `) + `${m.dname||'Iron Condor'} · NIFTY · ${t.expiry}`,
+      ...t.orders.map((o,i)=>`${i<t.orders.length/2?'1st ':'2nd '}${o}`),
+      `Qty ${num0(t.qty)} (${t.nL} lot${t.nL>1?'s':''} of ${num0(CK.lot)}) · limit orders near mid · ${m.lowVix?'pay no more than '+num0(CK.debit)+' pts':'target credit '+num0(CK.credit)+'+ pts'}`,
+      t.inval, `Checklist: ${m.gates}/6 gates clear · ${m.verdict[0]}` ].join('\n');
+    return `<div class="card wide" style="border-left:4px solid ${col}">${hdr}
+      <div style="font-size:15px;font-weight:700;margin:4px 0">${esc(t.one)}</div>
+      <div class="row"><span>Checklist score</span><span>${sc}</span></div>
+      <div class="row"><span>Strikes</span><span style="text-align:right">${dl}</span></div>
+      ${hiD?'<div class="none" style="color:var(--bear)">A short strike shows above 0.20 delta on this estimate: check the live chain and move it further out.</div>':''}
+      <div class="row"><span>Invalidation</span><span style="text-align:right">${esc(t.inval)}</span></div>
+      <pre id="tc-text" style="white-space:pre-wrap;background:var(--bg2,#f4f4f4);padding:8px;border-radius:6px;margin:8px 0;font-size:12.5px">${esc(txt)}</pre>
+      <button class="mini" id="tc-copy">Copy order block</button> <span class="none" id="tc-msg"></span>
+      <div class="none" style="font-size:12px;margin-top:6px">Strikes: the furthest out of the ${m.mult} x ATR strike and the edge of the expected range, moved onto the OI wall when the wall is within 200 points. The delta figure is a Black-Scholes estimate with one flat ATM IV for every strike, so it ignores the skew: real out-of-the-money puts carry higher IV. Confirm delta and the premium on Dhan before sending the basket. Dhan has no paste-in basket format, so this is a text you read off while building the basket yourself. Not advice.</div></div>`;
+  }
   function renderCheck(){
     const body = $('#check-body'), u = D.universes[tab];
     $('#meta').textContent = `Pre-trade check · your six-gate checklist, filled in from the dashboard's data · daily as of ${D.asof} close`;
@@ -1418,6 +1487,7 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
         <label>Lot size (Nifty 65)<input id="ck-lot" type="number" min="0" value="${esc(CK.lot)}"></label>
         <label>Spread width, points<input id="ck-width" type="number" min="0" value="${esc(CK.width)}"></label>
         <label>Net credit, points<input id="ck-credit" type="number" min="0" value="${esc(CK.credit)}"></label>
+        <label>Net debit, points (VIX 11.5 or below)<input id="ck-debit" type="number" min="0" value="${esc(CK.debit)}"></label>
         <label>Your heavyweights (blank = the 8 largest)<input id="ck-heavy" value="${esc(CK.heavy||'')}" placeholder="RELIANCE, HDFCBANK, ICICIBANK, ..."></label>
       </div></div>`;
     if(m.err){ body.innerHTML = h + `<div class="card wide"><span class="none">${m.err}</span></div>`; wireCheck(); return; }
@@ -1425,13 +1495,15 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
     const nTick = CK_MANUAL.filter(x=>CK.ck[x[0]]).length;
     h += `<div class="card wide" style="background:${vbg}"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><span class="big" style="color:${vcol}">${V[0]}</span>
       <div><b>${esc(m.name)}</b>: ${esc(m.strategy)} · ${m.mode} · outlook ${m.r.rd_bias>0?'+':''}${m.r.rd_bias}% (${esc(m.r.rd_verdict)})<br><span class="none" style="color:var(--ink)">${esc(V[2])}. Manual items ticked: ${nTick} of ${CK_MANUAL.length}.</span></div></div></div><div class="grid">`;
+    h = h.replace('<div class="grid">', '') ;
+    h += tradeCardHtml(m) + '<div class="grid">';
     m.g.forEach(gt=>{
       h += `<div class="card"><h2>${gt.t}</h2>` + gt.items.map(i=>`<div class="row" style="align-items:flex-start"><span style="flex:0 0 18px;font-weight:700;${CK_ST[i.st][1]}">${CK_ST[i.st][0]}</span><span style="flex:1;color:var(--ink)"><b>${esc(i.label)}</b><br><span class="none">${i.text}</span></span></div>`).join('');
       if(gt.manual) h += CK_MANUAL.map(x=>`<label class="row" style="align-items:flex-start;cursor:pointer"><span style="flex:0 0 18px"><input type="checkbox" data-ck="${x[0]}" ${CK.ck[x[0]]?'checked':''}></span><span style="flex:1;color:var(--ink)">${esc(x[1])}</span></label>`).join('') + `<div style="margin-top:6px"><button class="mini" id="ck-reset">Untick all</button></div>`;
       h += `</div>`;
     });
     h += `</div>`;
-    if(m.lots) h += `<div class="card wide"><h2>Size</h2><div class="row"><span>Lots for a max risk of ₹${num0(CK.risk)} (spread ${num0(CK.width)} pts, credit ${num0(CK.credit)} pts, lot ${num0(CK.lot)})</span><b>${m.lots.n} lot${m.lots.n>1?'s':''} · ${num0(m.lots.qty)} qty · risk ₹${num0(m.lots.risk)}</b></div>${m.lots.over?'<div class="none" style="color:var(--bear)">One lot already risks more than your limit: reduce the width or skip the trade.</div>':''}<div class="row"><span>Maximum profit (the credit) / maximum loss</span><b>₹${num0(m.lots.profit)} / ₹${num0(m.lots.risk)}</b></div>
+    if(m.lots) h += `<div class="card wide"><h2>Size</h2><div class="row"><span>Lots for a max risk of ₹${num0(CK.risk)} (spread ${num0(CK.width)} pts, ${m.lots.debit?'debit '+num0(CK.debit):'credit '+num0(CK.credit)} pts, lot ${num0(CK.lot)})</span><b>${m.lots.n} lot${m.lots.n>1?'s':''} · ${num0(m.lots.qty)} qty · risk ₹${num0(m.lots.risk)}</b></div>${m.lots.over?'<div class="none" style="color:var(--bear)">One lot already risks more than your limit: reduce the width or skip the trade.</div>':''}<div class="row"><span>Maximum profit (${m.lots.debit?'width minus debit':'the credit'}) / maximum loss</span><b>₹${num0(m.lots.profit)} / ₹${num0(m.lots.risk)}</b></div>
       <div class="row"><span>Win rate needed just to break even</span><b class="${m.lots.be>80?'dn':''}">${fmt(m.lots.be,0)}%</b></div>
       <div class="none" style="font-size:12px;margin-top:4px">A short strike near 0.17 delta finishes out of the money roughly 80-85% of the time on paper, before slippage, costs and early stop-outs. When the break-even win rate is near or above that, the trade has little margin: a bigger credit or a narrower width improves it. Maximum loss = (width - credit) x lot size, as in your Pine script. For a stock, enter its own lot size.</div></div>`;
     body.innerHTML = h; wireCheck();
@@ -1439,9 +1511,12 @@ tr.total td{font-weight:700;border-top:2px solid var(--line)}
   function wireCheck(){
     const b = $('#check-body'), get = id => document.getElementById(id);
     const upd = () => { CK.sym = normSym(get('ck-sym').value)||'NIFTY'; CK.mode = get('ck-mode').value; CK.dir = get('ck-dir').value; CK.vix = get('ck-vix').value; CK.hold = get('ck-hold').value;
-      CK.risk = +get('ck-risk').value; CK.lot = +get('ck-lot').value; CK.width = +get('ck-width').value; CK.credit = +get('ck-credit').value; CK.heavy = get('ck-heavy').value; ckSave(); renderCheck(); };
-    ['ck-sym','ck-mode','ck-dir','ck-vix','ck-hold','ck-risk','ck-lot','ck-width','ck-credit','ck-heavy'].forEach(id=>get(id).onchange = upd);
+      CK.risk = +get('ck-risk').value; CK.lot = +get('ck-lot').value; CK.width = +get('ck-width').value; CK.credit = +get('ck-credit').value; CK.debit = +get('ck-debit').value; CK.heavy = get('ck-heavy').value; ckSave(); renderCheck(); };
+    ['ck-sym','ck-mode','ck-dir','ck-vix','ck-hold','ck-risk','ck-lot','ck-width','ck-credit','ck-debit','ck-heavy'].forEach(id=>get(id).onchange = upd);
     b.querySelectorAll('input[data-ck]').forEach(c=>c.onchange = ()=>{ CK.ck[c.dataset.ck] = c.checked; ckSave(); renderCheck(); });
+    const tcb = get('tc-copy'); if(tcb) tcb.onclick = ()=>{ const txt = get('tc-text').textContent, msg = get('tc-msg');
+      const fb = ()=>{ const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); msg.textContent = 'Copied'; }catch(e){ msg.textContent = 'Select the text and copy it'; } ta.remove(); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>{ msg.textContent = 'Copied'; }, fb); else fb(); };
     const rs = get('ck-reset'); if(rs) rs.onclick = ()=>{ CK.ck = {}; ckSave(); renderCheck(); };
   }
 

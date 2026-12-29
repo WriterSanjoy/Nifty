@@ -1403,6 +1403,20 @@ def radar_fill(r, frames, vix):
             "Range" if (ax4 == 0 and ax1 == 0) else "No setup")
     mult = RADAR["atr_mult_vix"] if (vix is not None and vix >= RADAR["vix_high"]) else RADAR["atr_mult"]
     atr_abs = r.get("atr_abs") or close * (r.get("atr_pct") or 2) / 100
+    if d is not None and len(d) > 60:                         # Pine v14.3 guards: 1D 50 EMA, 1D swing high/low (pivot 10/10), stretch from the 21 EMA in 1D ATRs
+        lb = 10
+        hi, lo = d["High"].to_numpy(float), d["Low"].to_numpy(float)
+        swh = swl = None
+        for i in range(len(d) - lb - 1, lb - 1, -1):          # last CONFIRMED pivot: needs lb bars on each side
+            if swh is None and hi[i] >= hi[i - lb:i + lb + 1].max():
+                swh = float(hi[i])
+            if swl is None and lo[i] <= lo[i - lb:i + lb + 1].min():
+                swl = float(lo[i])
+            if swh is not None and swl is not None:
+                break
+        r["rd_ema50d"] = round(float(d["Close"].ewm(span=50, adjust=False).mean().iloc[-1]), 2)
+        r["rd_swh"] = None if swh is None else round(swh, 2)
+        r["rd_swl"] = None if swl is None else round(swl, 2)
     for k in ("1H", "4H"):                                    # the exit rule is "a 1H or 4H candle closes across the 21 EMA": keep both levels
         f = frames.get(k)
         if f is not None and len(f) > RADAR["ema"]:

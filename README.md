@@ -606,3 +606,19 @@ Rebuilt from our conversation, so it may miss something: tell me if an idea you 
 - **Size card** shows maximum profit, maximum loss and the win rate needed to break even. A short strike near 0.17 delta wins roughly 80-85% on paper, so a break-even above about 80% leaves little margin.
 - **Are the rules any good?** Each build appends one row for the Nifty index to `nifty_check_log.csv`. After a few weeks run `python3 review_check.py`: for each logged day it asks whether Nifty later reached the strike distance (2.0 x ATR over 5 days weekly, 3.5 x over 21 days monthly) and prints breach rates by outlook bucket (bull, sideways, bear) into `check_review.csv`. Small samples are noisy, so read it as evidence building up, not proof. Only daily data is used, because intraday history is too short.
 - **Stocks and other indexes:** the check works for any Nifty 50 / Next 50 stock (type the symbol; enter its lot size; no option chain data for stocks, so no straddle or OI wall; gates 2-4 still read Nifty). Bank Nifty, FinNifty, Midcap Nifty and Sensex are not covered yet.
+
+### Today's trade card (top of the Pre-trade check)
+
+- **Score:** "x of 6 gates clear". A gate clears when none of its lines fails or warns; gate 6 also needs your five boxes ticked.
+- **Spread:** for the Nifty index only. The short strike is the furthest out of the 2.0 / 3.5 x ATR strike and the edge of the expected range, moved onto the OI wall when the wall is within 200 points. The long leg is the spread width further out (default 300). Lots and quantity come from the Size inputs.
+- **Delta:** an estimate (Black-Scholes, one flat ATM IV for all strikes, so skew is ignored). A warning shows above 0.20. Confirm on the real chain.
+- **Invalidation:** exit if a 4H or 1H candle closes across its 21 EMA (the two levels are printed), or spot reaches the ATR stop.
+- **Copy order block** copies a plain-text list (protection leg first, then the short leg). Dhan has no paste-in basket format, so you read it off while building the basket. A trade that is not GO is marked NOT CLEARED in the copied text.
+- **VRP:** gate 3 now also shows ATM IV minus 20-day realised volatility, next to the VIX-based figure.
+
+### Pine v14.3 cross-check (what the check card now follows)
+
+- **Low-VIX debit mode:** VIX 11.5 or below switches to Bull Call Debit / Bear Put Debit (buy ATM, sell one width out), no Iron Condor, sized on the net debit (new input). Above 11.5 it is the credit logic as before.
+- **Guards in gate 1:** stretch from the 21 EMA above 1.5 x 1D ATR; the 1D 50 EMA and the last confirmed 1D swing high / low (pivot 10 / 10) within 0.6 x ATR on the side that blocks the trade. The builder writes `rd_ema50d`, `rd_swh`, `rd_swl`.
+- **Not mirrored:** the trailing stop (it needs your entry date, which the dashboard does not know) and the Pine arrow, which fires on the chart's own timeframe oscillator. The dashboard uses the 4H or 1D NET instead.
+
