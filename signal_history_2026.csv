@@ -486,3 +486,11 @@ t,symbol,universe,from,to,label,px,why
 2026-12-29 09:20,SIEMENS,next50,WAIT,HOLD,Bullish,3779.0,"Strength 71/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
 2026-12-29 14:21,DRREDDY,nifty50,WAIT,HOLD,Neutral,1351.5,"Strength 63/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
 2026-12-29 14:21,TRENT,nifty50,HOLD,WAIT,Bullish,3248.5,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-29 18:38,HYUNDAI,next50,WAIT,AVOID,Bearish,1810.1,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
+2026-12-29 18:38,CANBK,next50,WAIT,AVOID,Bearish,120.77,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
+2026-12-29 18:38,BPCL,next50,AVOID,WAIT,Bearish,290.7,"Strength 22/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-29 18:38,ENRIN,next50,WAIT,HOLD,Bullish,3335.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Hourly weak."
+2026-12-29 18:38,ONGC,nifty50,AVOID,WAIT,Bearish,215.19,"Strength 21/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-29 18:38,DRREDDY,nifty50,HOLD,WAIT,Neutral,1353.5,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-29 18:38,HDFCBANK,nifty50,HOLD,WAIT,Neutral,849.0,"Strength 59/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-29 18:38,TRENT,nifty50,WAIT,HOLD,Bullish,3253.7,"Strength 69/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
