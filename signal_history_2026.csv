@@ -502,3 +502,9 @@ t,symbol,universe,from,to,label,px,why
 2026-12-30 00:15,HDFCBANK,nifty50,WAIT,HOLD,Neutral,849.0,"Strength 60/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
 2026-12-30 00:15,DRREDDY,nifty50,WAIT,HOLD,Neutral,1353.5,"Strength 63/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
 2026-12-30 00:15,TRENT,nifty50,HOLD,WAIT,Bullish,3253.7,"Strength 57/100: middle of the pack, no edge either way. Hourly timing: Trend intact."
+2026-12-30 09:20,HYUNDAI,next50,WAIT,AVOID,Bearish,1810.1,Strength 18/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
+2026-12-30 09:20,BPCL,next50,AVOID,WAIT,Bearish,290.7,"Strength 20/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-30 09:20,CANBK,next50,WAIT,AVOID,Bearish,120.77,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
+2026-12-30 09:20,ONGC,nifty50,AVOID,WAIT,Bearish,215.19,"Strength 22/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2026-12-30 09:20,DRREDDY,nifty50,HOLD,WAIT,Neutral,1353.5,"Strength 58/100: middle of the pack, no edge either way. Hourly timing: No daily trend."
+2026-12-30 09:20,TRENT,nifty50,WAIT,HOLD,Bullish,3253.7,"Strength 68/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
