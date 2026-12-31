@@ -540,3 +540,4 @@ t,symbol,universe,from,to,label,px,why
 2026-12-31 18:15,BAJFINANCE,nifty50,BUY,HOLD,Bullish,1097.3,"Strength 78/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
 2026-12-31 18:15,SUNPHARMA,nifty50,BUY,HOLD,Bullish,2140.0,"Strength 79/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Early warning."
 2026-12-31 18:15,EICHERMOT,nifty50,HOLD,BUY,Bullish,8505.5,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
+2026-12-31 23:16,CANBK,next50,WAIT,AVOID,Bearish,121.05,Strength 19/100: bottom fifth of the 100 stocks. Hourly timing: Downtrend: avoid.
