@@ -8,3 +8,7 @@ t,symbol,universe,from,to,label,px,why
 2027-01-01 00:07,GRASIM,nifty50,WAIT,HOLD,Bullish,3130.6,"Strength 68/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
 2027-01-01 00:07,BAJFINANCE,nifty50,HOLD,BUY,Bullish,1097.3,"Strength 80/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
 2027-01-01 00:07,SUNPHARMA,nifty50,HOLD,BUY,Bullish,2140.0,"Strength 85/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Early warning."
+2027-01-01 09:15,ULTRACEMCO,nifty50,HOLD,WAIT,Bearish,11565.0,"Strength 51/100: middle of the pack, no edge either way. Hourly timing: Downtrend: avoid."
+2027-01-01 09:15,TCS,nifty50,WAIT,HOLD,Neutral,2514.7,"Strength 61/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: No daily trend."
+2027-01-01 09:15,BAJFINANCE,nifty50,BUY,HOLD,Bullish,1097.3,"Strength 78/100: second fifth. Stronger than most, but not a standout entry. Hourly timing: Trend intact."
+2027-01-01 09:15,EICHERMOT,nifty50,HOLD,BUY,Bullish,8505.5,"Strength 81/100: top fifth of the 100 stocks on 6 to 12 month momentum, height above the 52-week low and position vs the 200 DMA. Hourly timing: Trend intact."
